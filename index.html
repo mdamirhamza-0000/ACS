@@ -732,9 +732,30 @@
     return ref(fbDb, 'users/' + uid + '/bills');
   }
 
+  // One cloud entry per bill number: editing a bill and saving it again
+  // replaces that same entry instead of creating a new one.
   function firebaseBillKey(record){
+    return encodeURIComponent(String(record.billNo || ''))
+      .replace(/\./g, '%2E');
+  }
+
+  // Older versions stored each save under billNo + dateTime. Kept only so those
+  // old duplicate entries can still be found, merged and cleaned up.
+  function firebaseLegacyBillKey(record){
     return encodeURIComponent(String(record.billNo || '') + '|' + String(record.dateTime || ''))
       .replace(/\./g, '%2E');
+  }
+
+  // Time a bill was last saved, as a number (newest = biggest).
+  function firebaseBillTime(rec){
+    if(rec && rec.savedAt) return Number(rec.savedAt) || 0;
+    const m = String((rec && rec.dateTime) || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if(!m) return 0;
+    let h = +m[4];
+    const ap = (m[7] || '').toUpperCase();
+    if(ap === 'PM' && h < 12) h += 12;
+    if(ap === 'AM' && h === 12) h = 0;
+    return new Date(+m[3], +m[2] - 1, +m[1], h, +m[5], +(m[6] || 0)).getTime();
   }
 
   // ---------------- SERVICE ORDERS (customers -> avrok-acs.kesug.com -> this app) ----------------
@@ -873,6 +894,8 @@
     const user = window.currentFirebaseUser || fbAuth.currentUser;
     if(!user || !record) return false;
     await remove(ref(fbDb, 'users/' + user.uid + '/bills/' + firebaseBillKey(record)));
+    // Also remove an old-style entry of the same bill, if one is still there.
+    try { await remove(ref(fbDb, 'users/' + user.uid + '/bills/' + firebaseLegacyBillKey(record))); } catch(e) {}
     return true;
   };
 
@@ -888,7 +911,8 @@
     if(!user) return false;
 
     const snap = await get(firebaseBillPath(user.uid));
-    const cloud = snap.exists() ? Object.values(snap.val() || {}) : [];
+    const cloudEntries = snap.exists() ? Object.entries(snap.val() || {}) : [];
+    const cloud = cloudEntries.map(e => e[1]);
 
     const userKey = 'avrok_bill_history_' + user.uid;
     let local = [];
@@ -907,25 +931,34 @@
       local = [];
     }
 
+    // One entry per bill number: if the same bill number appears several times
+    // (old duplicates from re-saving an edited bill), the most recently saved wins.
     const byKey = new Map();
-    cloud.forEach(rec => { if(rec) byKey.set(firebaseBillKey(rec), rec); });
-    local.forEach(rec => { if(rec) byKey.set(firebaseBillKey(rec), rec); });
-    const merged = Array.from(byKey.values()).sort((a,b) =>
-      String(b.dateTime || '').localeCompare(String(a.dateTime || ''))
-    );
+    const keep = rec => {
+      if(!rec) return;
+      const k = firebaseBillKey(rec);
+      const cur = byKey.get(k);
+      if(!cur || firebaseBillTime(rec) >= firebaseBillTime(cur)) byKey.set(k, rec);
+    };
+    cloud.forEach(keep);
+    local.forEach(keep);
+    const merged = Array.from(byKey.values()).sort((a,b) => firebaseBillTime(b) - firebaseBillTime(a));
 
     try { localStorage.setItem(userKey, JSON.stringify(merged)); } catch(e) {}
 
-    if(cloud.length === 0 && merged.length){
-      await Promise.all(merged.map(rec =>
-        set(ref(fbDb, 'users/' + user.uid + '/bills/' + firebaseBillKey(rec)), rec)
-      ));
-    } else {
-      const cloudKeys = new Set(cloud.map(firebaseBillKey));
-      await Promise.all(merged.filter(rec => !cloudKeys.has(firebaseBillKey(rec))).map(rec =>
-        set(ref(fbDb, 'users/' + user.uid + '/bills/' + firebaseBillKey(rec)), rec)
-      ));
-    }
+    // Write the winners under their one-per-bill key, only where the cloud differs.
+    const cloudByKey = new Map(cloudEntries.map(e => [e[0], e[1]]));
+    await Promise.all(merged.filter(rec => {
+      const existing = cloudByKey.get(firebaseBillKey(rec));
+      return !existing || JSON.stringify(existing) !== JSON.stringify(rec);
+    }).map(rec =>
+      set(ref(fbDb, 'users/' + user.uid + '/bills/' + firebaseBillKey(rec)), rec)
+    ));
+
+    // Remove old duplicate entries stored under the previous billNo|dateTime key.
+    await Promise.all(cloudEntries.filter(([k, rec]) => rec && k !== firebaseBillKey(rec)).map(([k]) =>
+      remove(ref(fbDb, 'users/' + user.uid + '/bills/' + k)).catch(() => {})
+    ));
 
     window.dispatchEvent(new CustomEvent('avrokFirebaseBillHistoryReady'));
     return merged;
@@ -3048,6 +3081,7 @@ function generateBill(openFile = true){
   saveBillToHistory({
     billNo: currentSno,
     dateTime: `${nowParts.date}, ${nowParts.time}`,
+    savedAt: Date.now(),
     custName: document.getElementById('custName').value,
     custMobile: document.getElementById('custMobile').value,
     address: document.getElementById('custAddr').value,
@@ -3071,8 +3105,9 @@ function generateBill(openFile = true){
     appendWorkPhotosPage(pdf, currentSno);
     downloadPDF(pdf, filename, openFile);
 
-    // Show the next sequential bill number for the next bill
-    generateNextBillNo();
+    // A new bill moves on to the next number. A bill that was opened from
+    // history keeps its own number, so saving it again only updates that bill.
+    if(!(window.editingBillNo && window.editingBillNo === currentSno)) generateNextBillNo();
     return { pdf, filename };
   });
 }
@@ -3173,6 +3208,7 @@ function newBillCreate(skipConfirm){
   document.getElementById('itemsBody').innerHTML = '';
   addRow();
   calcTotal();
+  window.editingBillNo = null;
   generateNextBillNo();
   updateLiveClock();
   window.receiverSignatureDataUrl = null;
@@ -3439,8 +3475,17 @@ function saveBillToHistory(record){
   try {
     const key = getBillHistoryStorageKey();
     const existing = JSON.parse(localStorage.getItem(key) || '[]');
-    const recordKey = String(record.billNo || '') + '|' + String(record.dateTime || '');
-    const filtered = existing.filter(r => (String(r.billNo || '') + '|' + String(r.dateTime || '')) !== recordKey);
+    // One entry per bill number: saving a bill that already exists (opened from
+    // history and saved again) replaces it, keeping the same bill number. The
+    // time shown becomes the time of this latest save.
+    const sameNo = r => String(r.billNo || '') === String(record.billNo || '');
+    const previous = existing.find(sameNo);
+    if(previous){
+      record.firstSavedAt = previous.firstSavedAt || previous.dateTime;
+      record.edited = true;
+      record.editCount = (previous.editCount || 0) + 1;
+    }
+    const filtered = existing.filter(r => !sameNo(r));
     filtered.unshift(record); // newest first
     localStorage.setItem(key, JSON.stringify(filtered));
     if(typeof renderDrawerRecents === 'function') renderDrawerRecents();
@@ -3454,9 +3499,38 @@ function saveBillToHistory(record){
   }
 }
 
+// Time a bill was last saved, as a number (newest = biggest).
+function billRecordTime(rec){
+  if(rec && rec.savedAt) return Number(rec.savedAt) || 0;
+  const m = String((rec && rec.dateTime) || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+  if(!m) return 0;
+  let h = +m[4];
+  const ap = (m[7] || '').toUpperCase();
+  if(ap === 'PM' && h < 12) h += 12;
+  if(ap === 'AM' && h === 12) h = 0;
+  return new Date(+m[3], +m[2] - 1, +m[1], h, +m[5], +(m[6] || 0)).getTime();
+}
+
+// If the same bill number appears more than once (duplicates created by older
+// versions when an opened bill was saved again), keep only its latest save.
+function dedupeBillsByNo(list){
+  if(!Array.isArray(list)) return list;
+  const best = new Map();
+  list.forEach(r => {
+    const k = String((r && r.billNo) || '');
+    if(!k) return;
+    const cur = best.get(k);
+    if(!cur || billRecordTime(r) > billRecordTime(cur)) best.set(k, r);
+  });
+  return list.filter(r => {
+    const k = String((r && r.billNo) || '');
+    return !k || best.get(k) === r;
+  });
+}
+
 function getBillHistory(){
   try {
-    return JSON.parse(localStorage.getItem(getBillHistoryStorageKey()) || '[]');
+    return dedupeBillsByNo(JSON.parse(localStorage.getItem(getBillHistoryStorageKey()) || '[]'));
   } catch(e){
     return null; // storage blocked (e.g. Claude preview sandbox)
   }
@@ -3518,7 +3592,7 @@ function renderBillHistory(){
             ${!historySelectionMode ? `<button data-role="delete" style="background:#e63946; color:#fff; border:none; border-radius:6px; width:26px; height:26px; font-size:13px; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center;"><svg class="pro-icon history-trash-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 15H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>` : ''}
           </span>
         </div>
-        <div style="font-size:12px; color:#555; margin:4px 0;">${rec.dateTime}</div>
+        <div style="font-size:12px; color:#555; margin:4px 0;">${rec.edited ? 'Edited: ' : ''}${rec.dateTime}${rec.edited && rec.firstSavedAt ? ' <span style="color:#999;">(Created: ' + rec.firstSavedAt + ')</span>' : ''}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
         <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Tap to refill the form · Press and hold to delete'}</div>
@@ -3663,18 +3737,10 @@ function restoreHistoryFromFile(event){
       const imported = JSON.parse(e.target.result);
       if(!Array.isArray(imported)) throw new Error('Invalid file');
       const existing = getBillHistory() || [];
-      // Merge, avoiding exact duplicate bill numbers + dateTime
-      const existingKeys = new Set(existing.map(r => r.billNo + '|' + r.dateTime));
-      const merged = [...existing];
-      imported.forEach(rec => {
-        const key = rec.billNo + '|' + rec.dateTime;
-        if(!existingKeys.has(key)){
-          merged.push(rec);
-          existingKeys.add(key);
-        }
-      });
+      // Merge: one entry per bill number, the most recently saved copy wins
+      const merged = dedupeBillsByNo([...existing, ...imported.filter(Boolean)]);
       // newest first
-      merged.sort((a,b) => (b.dateTime || '').localeCompare(a.dateTime || ''));
+      merged.sort((a,b) => billRecordTime(b) - billRecordTime(a));
       try { localStorage.setItem(getBillHistoryStorageKey(), JSON.stringify(merged)); } catch(e2){}
       merged.forEach(rec => {
         if(window.saveBillToFirebase) window.saveBillToFirebase(rec).catch(err => console.warn('Firebase restore-sync failed:', err));
@@ -3698,6 +3764,7 @@ function restoreBillToForm(idx){
   const rec = history[idx];
 
   document.getElementById('sno').value = rec.billNo || '';
+  window.editingBillNo = rec.billNo || null; // saving now updates this same bill
   document.getElementById('custName').value = rec.custName || '';
   document.getElementById('custMobile').value = rec.custMobile || '';
   document.getElementById('custAddr').value = rec.address || '';
