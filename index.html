@@ -2413,6 +2413,8 @@
         <input type="number" id="paidAmount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="updatePaySummary()" style="flex:1; min-width:0;">
         <button type="button" class="add-row-btn" style="width:auto; margin:0; white-space:nowrap;" onclick="markFullPaid()">Pura mila</button>
       </div>
+      <label for="payMode" style="display:block; font-weight:700; margin:10px 0 6px;">Payment kaise mila</label>
+      <select id="payMode" style="width:100%; box-sizing:border-box; padding:9px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select>
       <div style="margin-top:10px; font-weight:700; line-height:1.8;">
         <div>Total: ₹ <span id="payTotal">0.00</span></div>
         <div style="color:#1a7a3e;">Mil gaya: ₹ <span id="payPaid">0.00</span></div>
@@ -2770,6 +2772,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     <tr class="inv-total-row" id="p_paidRow" style="display:none;"><td colspan="4" style="text-align:right;">RECEIVED</td><td class="num" id="p_paid"></td></tr>
     <tr class="inv-total-row" id="p_dueRow" style="display:none;"><td colspan="4" style="text-align:right;">BALANCE DUE</td><td class="num" id="p_due"></td></tr>
   </table>
+  <div id="p_payInfo" style="display:none; margin-top:8px; font-size:13px; font-weight:600; line-height:1.7;"></div>
 
   <div class="inv-footer">
     <!-- Quality Service 100% Satisfaction badge -->
@@ -2903,14 +2906,45 @@ function markFullPaid(){
   document.getElementById('paidAmount').value = calcTotal().toFixed(2);
   updatePaySummary();
 }
-function setPaidField(paid){
+function escPay(v){
+  return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+// Payments already noted on a bill, each with its amount, mode and date-time.
+function paymentsOf(rec){
+  if(!rec) return [];
+  if(Array.isArray(rec.payments)) return rec.payments;
+  return rec.paid > 0 ? [{ amount: rec.paid, mode: '', at: rec.dateTime }] : [];
+}
+// The payment list after the total received on a bill becomes `paid`.
+function nextPayments(prev, paid, mode, at){
+  if(typeof paid !== 'number' || paid <= 0) return [];
+  const list = paymentsOf(prev).map(x => Object.assign({}, x));
+  const sum = list.reduce((t, x) => t + (Number(x.amount) || 0), 0);
+  const extra = billBalance(paid, sum);
+  if(extra > 0) list.push({ amount: extra, mode, at });
+  else if(extra < 0) return [{ amount: paid, mode, at }]; // amount was corrected downwards
+  else if(list.length === 1) list[0].mode = mode;         // only the mode was corrected
+  return list;
+}
+function paymentLine(x){
+  return `${x.at} — ₹${Number(x.amount).toFixed(2)}${x.mode ? ' (' + x.mode + ')' : ''}`;
+}
+function setPaidField(paid, payments){
   const has = typeof paid === 'number';
   document.getElementById('paidAmount').value = has ? paid : '';
+  const last = payments && payments[payments.length - 1];
+  document.getElementById('payMode').value = (last && last.mode) || 'Cash';
   document.getElementById('payBox').style.display = has ? 'block' : 'none';
   updatePaySummary();
 }
-function fillInvoicePayment(total, paid){
+function fillInvoicePayment(total, paid, payments){
   const has = typeof paid === 'number';
+  const info = document.getElementById('p_payInfo');
+  const list = has && Array.isArray(payments) ? payments : [];
+  info.style.display = list.length ? 'block' : 'none';
+  info.innerHTML = list.length
+    ? '<div style="font-weight:800;">Payment Details:</div>' + list.map(x => `<div>${escPay(paymentLine(x))}</div>`).join('')
+    : '';
   document.getElementById('p_paidRow').style.display = has ? '' : 'none';
   document.getElementById('p_dueRow').style.display = has ? '' : 'none';
   if(!has) return;
@@ -2947,13 +2981,16 @@ function renderDueBills(){
       <div style="font-weight:600; font-size:14px; margin-top:2px;">${esc(rec.custName || 'Customer')} ${rec.custMobile ? '(' + esc(rec.custMobile) + ')' : ''}</div>
       <div style="font-size:12px; color:#666;">${esc(rec.dateTime)}</div>
       <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
-      <label style="display:block; font-size:12px; font-weight:700; margin-bottom:4px;">Abhi kitna mila (₹)</label>
+      ${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}
+      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Abhi kitna mila (₹)</label>
       <input type="number" inputmode="decimal" min="0" step="any" value="${due}" style="width:100%; box-sizing:border-box;">
+      <label style="display:block; font-size:12px; font-weight:700; margin:8px 0 4px;">Payment kaise mila</label>
+      <select style="width:100%; box-sizing:border-box; padding:8px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select>
       <div style="display:flex; gap:8px; margin-top:8px;">
         <button type="button" data-role="pay" class="add-row-btn" style="flex:1; margin:0; background:#1a7a3e;">✅ Paisa mil gaya</button>
         <button type="button" data-role="revise" class="add-row-btn" style="flex:1; margin:0;">✏️ Bill revise karein</button>
       </div>`;
-    card.querySelector('[data-role="pay"]').onclick = () => receiveDuePayment(rec.billNo, parseFloat(card.querySelector('input').value));
+    card.querySelector('[data-role="pay"]').onclick = () => receiveDuePayment(rec.billNo, parseFloat(card.querySelector('input').value), card.querySelector('select').value);
     card.querySelector('[data-role="revise"]').onclick = () => {
       const idx = (getBillHistory() || []).findIndex(r => r.billNo === rec.billNo);
       closeDueBills();
@@ -2962,7 +2999,7 @@ function renderDueBills(){
     listEl.appendChild(card);
   });
 }
-function receiveDuePayment(billNo, amount){
+function receiveDuePayment(billNo, amount, mode){
   const rec = (getBillHistory() || []).find(r => r.billNo === billNo);
   if(!rec) return;
   const due = billBalance(rec.total, rec.paid);
@@ -2976,14 +3013,16 @@ function receiveDuePayment(billNo, amount){
     : `₹${amount.toFixed(2)} mila. Bill pura ho jayega. Final bill banayein?`;
   if(!confirm(msg)) return;
   const now = formatNowParts();
+  const paid = left > 0 ? billBalance(rec.paid + amount, 0) : rec.total;
   const updated = Object.assign({}, rec, {
-    paid: left > 0 ? billBalance(rec.paid + amount, 0) : rec.total,
+    paid,
+    payments: nextPayments(rec, paid, mode, `${now.date}, ${now.time}`),
     dateTime: `${now.date}, ${now.time}`,
     savedAt: Date.now()
   });
   saveBillToHistory(updated);
   // If this bill is also open in the form, keep the form in step.
-  if(window.editingBillNo === billNo) setPaidField(updated.paid);
+  if(window.editingBillNo === billNo) setPaidField(updated.paid, updated.payments);
   renderDueBills();
   const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
   if(idx >= 0) redownloadBill(idx);
@@ -3226,7 +3265,9 @@ function generateBill(openFile = true){
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + total.toFixed(2));
   const paid = getPaidAmount();
-  fillInvoicePayment(total, paid);
+  const previous = (getBillHistory() || []).find(r => String(r.billNo || '') === String(currentSno || ''));
+  const payments = nextPayments(previous, paid, document.getElementById('payMode').value, `${nowParts.date}, ${nowParts.time}`);
+  fillInvoicePayment(total, paid, payments);
 
   // Apply the captured Receiver Signature (if any) into the invoice template
   const recvImg = document.getElementById('p_receiverSign');
@@ -3252,6 +3293,7 @@ function generateBill(openFile = true){
   window.lastGeneratedBillNo = currentSno;
   window.lastGeneratedTotal = total;
   window.lastGeneratedPaid = paid;
+  window.lastGeneratedPayments = payments;
   window.lastGeneratedCustName = document.getElementById('custName').value;
   window.lastGeneratedItems = itemList;
 
@@ -3269,6 +3311,7 @@ function generateBill(openFile = true){
     items: itemList,
     total: total,
     paid: paid,
+    payments: payments,
     receiverSignature: window.receiverSignatureDataUrl || null
   });
 
@@ -3762,6 +3805,11 @@ function renderBillHistory(){
     const card = document.createElement('div');
     const isSelected = historySelectedSet.has(idx);
     card.style.cssText = `border:1px solid ${isSelected ? '#1a3e8c' : '#dde3ee'}; border-radius:8px; padding:10px 12px; margin-bottom:10px; background:${isSelected ? '#e8edfb' : '#fafcff'}; display:flex; gap:10px; align-items:flex-start; cursor:pointer;`;
+    const pending = typeof rec.paid === 'number' && billBalance(rec.total, rec.paid) > 0;
+    if(pending && !isSelected){
+      card.style.background = '#ffe3e3';
+      card.style.border = '2px solid #e63946';
+    }
     const itemsSummary = (rec.items || []).map(it => `${it.name} (₹${it.amt.toFixed(2)})`).join(', ');
 
     card.innerHTML = `
@@ -3776,7 +3824,7 @@ function renderBillHistory(){
         </div>
         <div style="font-size:12px; color:#555; margin:4px 0;">${rec.edited ? 'Edited: ' : ''}${rec.dateTime}${rec.edited && rec.firstSavedAt ? ' <span style="color:#999;">(Created: ' + rec.firstSavedAt + ')</span>' : ''}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
-        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span></div>` : ''}
+        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
         <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Tap to refill the form · Press and hold to delete'}</div>
       </div>
@@ -3969,7 +4017,7 @@ function restoreBillToForm(idx){
   // Always keep at least one editable row, just like a new bill.
   if(!tbody.children.length) addRow();
   calcTotal();
-  setPaidField(rec.paid);
+  setPaidField(rec.paid, paymentsOf(rec));
 
   window.receiverSignatureDataUrl = rec.receiverSignature || null;
   updateSignatureButtonLabel();
@@ -4009,7 +4057,7 @@ function redownloadBill(idx){
     pBody.appendChild(row);
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + rec.total.toFixed(2));
-  fillInvoicePayment(rec.total, rec.paid);
+  fillInvoicePayment(rec.total, rec.paid, paymentsOf(rec));
 
   const recvImg = document.getElementById('p_receiverSign');
   if(rec.receiverSignature){
@@ -4246,6 +4294,7 @@ function buildBillMessage(){
   if(typeof window.lastGeneratedPaid === 'number'){
     msg += `✅ *Received: ₹${window.lastGeneratedPaid.toFixed(2)}*\n`;
     msg += `⏳ *Balance Due: ₹${billBalance(window.lastGeneratedTotal || 0, window.lastGeneratedPaid).toFixed(2)}*\n`;
+    (window.lastGeneratedPayments || []).forEach(x => { msg += `🗓️ ${paymentLine(x)}\n`; });
   }
   msg += `${line}\n\n`;
   msg += `📄 Please find your bill PDF attached.\n\n`;
@@ -4434,7 +4483,10 @@ function confirmPaymentAndSend(){
   const billReady = downloadQR(false).then(() => {
     closeQRFullscreen();
     // The QR amount has now been received, so nothing is left to pay.
-    if(getPaidAmount() !== null) markFullPaid();
+    if(getPaidAmount() !== null){
+      document.getElementById('payMode').value = 'UPI';
+      markFullPaid();
+    }
     return generateBill(false);
   });
   deliverBillOnWhatsApp(mobile, waWindow, billReady);
