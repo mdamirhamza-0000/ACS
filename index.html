@@ -654,7 +654,7 @@
   window.updateDrawerLoginBtn();
 
   // Splash: remove from DOM once its animation has finished (5 s)
-  setTimeout(() => { const sp = document.getElementById('avrokSplash'); if(sp) sp.remove(); }, 5100);
+  setTimeout(() => { const sp = document.getElementById('avrokSplash'); if(sp) sp.remove(); }, 7000);
 
   onAuthStateChanged(fbAuth, (user) => {
     window.currentFirebaseUser = user || null;
@@ -2119,10 +2119,41 @@
   #loginScreen .login-card{position:relative;}
   .login-close-btn{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:#eef1f5;color:#333;font-size:16px;cursor:pointer;display:none;align-items:center;justify-content:center;}
 .ic{display:inline-block;width:1em;height:1em;vertical-align:-.15em;flex:0 0 auto;}
+/* AVROK 3D opening + showcase */
+#avrokSplash{background:#020c0d;cursor:pointer;animation:splashOut .7s ease 6.2s forwards}
+#vx{position:absolute;inset:0;width:100%;height:100%}
+#avrokSplash .name{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;color:#fff;text-shadow:0 4px 24px #000;font-family:Poppins,system-ui,sans-serif}
+#avrokSplash .name b{display:flex;font-size:54px;font-weight:800;letter-spacing:.08em;perspective:500px;opacity:0;animation:avFade .6s 2.7s forwards;text-shadow:0 0 18px #2dd4bf,0 0 50px #2dd4bf}
+#avrokSplash .name i{font-style:normal;opacity:0;animation:avFly 1s cubic-bezier(.2,1.3,.4,1) forwards}
+#avrokSplash .name span{font-size:clamp(20px,6.4vw,28px);font-weight:800;letter-spacing:.14em;white-space:nowrap;opacity:0;animation:avFade 1s 3.6s forwards;text-shadow:0 0 8px #fff,0 0 18px #2dd4bf,0 0 34px #2dd4bf}
+#avrokSplash .name small{margin-top:14px;color:#f5c451;opacity:0;animation:avFade 1s 4s forwards}
+@keyframes avFly{from{opacity:0;transform:translateZ(-400px) rotateY(180deg)}to{opacity:1;transform:none}}
+@keyframes avFade{to{opacity:1}}
+#roleGate.av-show{justify-content:flex-start;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 12px;background:#020c0d;font-family:Poppins,system-ui,sans-serif}
+#roleGate.av-show.hidden{display:none}
+#roleGate.av-show>*{position:relative;flex-shrink:0;width:100%;max-width:400px}
+#roleGate.av-show>#bg{position:fixed;inset:0;max-width:none;height:100%;pointer-events:none}
+#roleGate.av-show>.rg-logo,#roleGate.av-show>.rg-title{display:none}
+.av-head{display:flex;justify-content:space-between;align-items:center}
+.av-head img{width:44px;height:44px;border-radius:50%;box-shadow:0 0 14px #2dd4bf}
+.av-head .sign{line-height:1.15;animation:avLamp 2.4s ease-in-out infinite}
+.av-head .sign span{display:block;font-size:28px;font-weight:800;letter-spacing:.24em;color:#fff}
+.av-head .sign small{display:block;font-size:11px;font-weight:600;letter-spacing:.36em;color:#eafffb;text-shadow:0 0 6px #fff,0 0 14px #2dd4bf}
+@keyframes avLamp{0%,100%{filter:drop-shadow(0 0 5px #2dd4bf)}50%{filter:drop-shadow(0 0 16px #5eead4)}}
+#roleGate #sim{display:block;height:26vh;min-height:180px;touch-action:pan-y}
+#roleGate .info{text-align:center;min-height:76px}
+#roleGate .info h2{margin:0;font-size:19px;color:#f5c451 !important}
+#roleGate .info p{margin:3px 0 0;font-size:12.5px;line-height:1.45;color:#d5f5f1}
+#roleGate .dots{display:flex;justify-content:center}
+#roleGate .dots button{width:24px;height:20px;border:0;background:none;padding:0}
+#roleGate .dots button::after{content:"";display:block;margin:auto;width:7px;height:7px;border-radius:9px;background:#ffffff40}
+#roleGate .dots button.on::after{width:18px;background:#2dd4bf}
+#roleGate.av-show .rg-sub{margin:0}
+#roleGate.av-show .rg-btn{padding:11px 14px}
 </style>
 </head>
 <body>
-<!-- 5-second app-open splash -->
+<!-- app-open splash (animation: avrok-show.js) -->
 <div id="avrokSplash" aria-hidden="true">
   <div class="splash-stage">
     <div class="splash-glow"></div>
@@ -2136,15 +2167,15 @@
 <div id="roleGate">
   <img class="rg-logo" src="avrok-logo.jpg" alt="">
   <h1 class="rg-title">AVROK <em>AC SERVICE</em></h1>
-  <p class="rg-sub">Aap kaun hain? Apna option chunein</p>
+  <p class="rg-sub">Choose how you want to continue</p>
   <button type="button" class="rg-btn rg-cust" onclick="try{localStorage.setItem('avrokRole','customer');sessionStorage.setItem('avrokAutoDone','1');}catch(e){} window.location.href='customer/'">
-    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#2e9e5b"/><circle cx="12" cy="9" r="5.2" fill="#f2b98a"/><path d="M6.800 9C6.500 4.500 9 2.800 12 2.800s5.500 1.700 5.200 6.200C15.500 7 13 6.500 11 5.800 10 7.500 8.500 8.500 6.800 9z" fill="#4e342e"/></svg></span><span><b>Customer</b><small>Electrician / AC service book karein — bina login</small></span>
+    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#2e9e5b"/><circle cx="12" cy="9" r="5.2" fill="#f2b98a"/><path d="M6.800 9C6.500 4.500 9 2.800 12 2.800s5.500 1.700 5.200 6.200C15.500 7 13 6.500 11 5.800 10 7.500 8.500 8.500 6.800 9z" fill="#4e342e"/></svg></span><span><b>Customer</b><small>Book electrician or AC service, no login needed</small></span>
   </button>
   <button type="button" class="rg-btn rg-emp" onclick="window.avrokEmployeeEnter()">
-    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span><b>Employee Login</b><small>Employee ID + password — Orders aur Bill banana</small></span>
+    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span><b>Employee Login</b><small>Employee ID and password for orders and bills</small></span>
   </button>
   <button type="button" class="rg-btn rg-mgr" onclick="window.avrokManagerEnter()">
-    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M5 2h14v20l-2.300-1.600L14.300 22 12 20.400 9.700 22l-2.400-1.600L5 22z" fill="#eef3ff"/><path d="M5 2h14v20l-2.300-1.600L14.300 22 12 20.400 9.700 22l-2.400-1.600L5 22z" fill="none" stroke="#1a3e8c" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.500 7h7M8.500 11h7M8.500 15h4" fill="none" stroke="#1a3e8c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><b>Official Manager Login</b><small>Poora ACS Billing system — sirf owner account</small></span>
+    <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M5 2h14v20l-2.300-1.600L14.300 22 12 20.400 9.700 22l-2.400-1.600L5 22z" fill="#eef3ff"/><path d="M5 2h14v20l-2.300-1.600L14.300 22 12 20.400 9.700 22l-2.400-1.600L5 22z" fill="none" stroke="#1a3e8c" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.500 7h7M8.500 11h7M8.500 15h4" fill="none" stroke="#1a3e8c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><b>Official Manager Login</b><small>Full ACS billing system</small></span>
   </button>
   <div class="rg-note">AVROK AC SERVICE • Gurgaon</div>
 </div>
@@ -2164,7 +2195,7 @@
   <div class="emp-card">
     <button type="button" class="emp-back" aria-label="Back" onclick="window.avrokRoleBack()"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
     <h2>Employee Login</h2>
-    <p>Apna Employee ID aur password daalein</p>
+    <p>Enter your Employee ID and password</p>
     <input id="empIdInput" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Employee ID" onkeydown="if(event.key==='Enter'){document.getElementById('empPwInput').focus();}">
     <input id="empPwInput" type="password" autocomplete="current-password" placeholder="Password" onkeydown="if(event.key==='Enter'){window.avrokEmployeeLogin();}">
     <button type="button" class="emp-go" id="empGoBtn" onclick="window.avrokEmployeeLogin()">Login</button>
@@ -2190,7 +2221,7 @@
     <button type="button" class="login-close-btn" id="loginCloseBtn" aria-label="Close" onclick="closeLoginCard()"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     <div class="brand-logo brand-lg" role="img" aria-label="Air Conditioner &amp; Electrical - Repair &amp; Service"><i class="brand-img"></i></div>
     <h1 class="login-title">Official Manager Login</h1>
-    <p class="login-subtitle">Sirf owner account (Google ya email) se login karein.</p>
+    <p class="login-subtitle">Sign in with the owner account (Google or email).</p>
     <button id="googleLoginBtn" type="button" onclick="signInWithGoogle()">
       <svg class="google-logo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.27c0-.72-.06-1.42-.18-2.09H12v3.96h5.24a4.48 4.48 0 0 1-1.94 2.94v2.45h3.14c1.84-1.69 2.91-4.18 2.91-7.26z"/><path fill="#34A853" d="M12 21.82c2.63 0 4.84-.87 6.45-2.36l-3.14-2.45c-.87.58-1.98.92-3.31.92-2.55 0-4.71-1.72-5.49-4.03H3.27v2.53A9.74 9.74 0 0 0 12 21.82z"/><path fill="#FBBC05" d="M6.51 13.9A5.86 5.86 0 0 1 6.2 12c0-.66.11-1.3.31-1.9V7.57H3.27A9.82 9.82 0 0 0 2.18 12c0 1.58.38 3.08 1.09 4.43l3.24-2.53z"/><path fill="#EA4335" d="M12 6.07c1.43 0 2.71.49 3.72 1.45l2.79-2.79C16.83 3.17 14.62 2.18 12 2.18a9.74 9.74 0 0 0-8.73 5.39l3.24 2.53C7.29 7.79 9.45 6.07 12 6.07z"/></svg>
       Continue with Google
@@ -6226,5 +6257,6 @@ window.refreshDocumentNumbers = function(){
   </div>
 </div>
 
+<script src="avrok-show.js" defer></script>
 </body>
 </html>
