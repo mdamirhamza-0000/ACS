@@ -2402,6 +2402,19 @@
     </table>
     <button class="add-row-btn" onclick="addRow()">+ Add Row</button>
     <div class="total-preview">Total: ₹ <span id="totalPreview">0.00</span></div>
+    <button type="button" class="add-row-btn" style="margin-top:10px;" onclick="togglePayBox()">💰 Payment: Mila / Baki</button>
+    <div id="payBox" style="display:none; margin-top:10px; border:1px solid #dde3ee; border-radius:8px; padding:12px; background:#fafcff;">
+      <label for="paidAmount" style="display:block; font-weight:700; margin-bottom:6px;">Kitna paisa mila (₹)</label>
+      <div style="display:flex; gap:8px;">
+        <input type="number" id="paidAmount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="updatePaySummary()" style="flex:1; min-width:0;">
+        <button type="button" class="add-row-btn" style="width:auto; margin:0; white-space:nowrap;" onclick="markFullPaid()">Pura mila</button>
+      </div>
+      <div style="margin-top:10px; font-weight:700; line-height:1.8;">
+        <div>Total: ₹ <span id="payTotal">0.00</span></div>
+        <div style="color:#1a7a3e;">Mil gaya: ₹ <span id="payPaid">0.00</span></div>
+        <div style="color:#c62828;">Baki: ₹ <span id="payDue">0.00</span></div>
+      </div>
+    </div>
   </div>
 
   <button class="upi-btn" onclick="generateUPIQR()"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg> Generate UPI Payment QR (Full Screen)</button>
@@ -2695,7 +2708,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     <div id="qrcodeDivDownload" style="position:relative; width:260px; height:260px;"></div>
   </div>
   <div id="qrDownloadName" style="margin-top:22px; font-size:28px; font-weight:800; font-style:italic; color:#0c1f4a;">AVROK</div>
-  <div style="margin-top:18px; font-size:17px; font-weight:700; color:#e65100;">Total Amount is</div>
+  <div style="margin-top:18px; font-size:17px; font-weight:700; color:#e65100;" id="qrDownloadLabel">Total Amount is</div>
   <div id="qrDownloadAmount" style="font-size:36px; font-weight:900; color:#e65100; margin-top:2px;">₹ 0.00</div>
   <div id="qrDownloadExtra" style="margin-top:16px;"></div>
 </div>
@@ -2739,6 +2752,8 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     </thead>
     <tbody id="p_itemsBody"></tbody>
     <tr class="inv-total-row"><td colspan="4" style="text-align:right;">TOTAL</td><td class="num" id="p_total"></td></tr>
+    <tr class="inv-total-row" id="p_paidRow" style="display:none;"><td colspan="4" style="text-align:right;">RECEIVED</td><td class="num" id="p_paid"></td></tr>
+    <tr class="inv-total-row" id="p_dueRow" style="display:none;"><td colspan="4" style="text-align:right;">BALANCE DUE</td><td class="num" id="p_due"></td></tr>
   </table>
 
   <div class="inv-footer">
@@ -2841,7 +2856,51 @@ function calcTotal(){
     total += amt;
   });
   document.getElementById('totalPreview').textContent = total.toFixed(2);
+  updatePaySummary(total);
   return total;
+}
+
+// ---------------- PAYMENT: RECEIVED / BALANCE ----------------
+// null means "not filled in": the bill then looks as it did before.
+function getPaidAmount(){
+  const v = document.getElementById('paidAmount').value.trim();
+  const n = parseFloat(v);
+  return v === '' || isNaN(n) || n < 0 ? null : n;
+}
+function billBalance(total, paid){
+  return Math.round((total - (paid || 0)) * 100) / 100;
+}
+function updatePaySummary(total){
+  if(typeof total !== 'number'){
+    total = parseFloat(document.getElementById('totalPreview').textContent) || 0;
+  }
+  const paid = getPaidAmount();
+  document.getElementById('payTotal').textContent = total.toFixed(2);
+  document.getElementById('payPaid').textContent = (paid || 0).toFixed(2);
+  document.getElementById('payDue').textContent = billBalance(total, paid).toFixed(2);
+}
+function togglePayBox(){
+  const box = document.getElementById('payBox');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  calcTotal();
+}
+function markFullPaid(){
+  document.getElementById('paidAmount').value = calcTotal().toFixed(2);
+  updatePaySummary();
+}
+function setPaidField(paid){
+  const has = typeof paid === 'number';
+  document.getElementById('paidAmount').value = has ? paid : '';
+  document.getElementById('payBox').style.display = has ? 'block' : 'none';
+  updatePaySummary();
+}
+function fillInvoicePayment(total, paid){
+  const has = typeof paid === 'number';
+  document.getElementById('p_paidRow').style.display = has ? '' : 'none';
+  document.getElementById('p_dueRow').style.display = has ? '' : 'none';
+  if(!has) return;
+  document.getElementById('p_paid').innerHTML = fmtAmountCell('₹' + paid.toFixed(2));
+  document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + billBalance(total, paid).toFixed(2));
 }
 
 // ---------------- LONG NUMBER AUTO-FIT (no more cut-off amounts) ----------------
@@ -3080,6 +3139,8 @@ function generateBill(openFile = true){
     pBody.appendChild(row);
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + total.toFixed(2));
+  const paid = getPaidAmount();
+  fillInvoicePayment(total, paid);
 
   // Apply the captured Receiver Signature (if any) into the invoice template
   const recvImg = document.getElementById('p_receiverSign');
@@ -3104,6 +3165,7 @@ function generateBill(openFile = true){
 
   window.lastGeneratedBillNo = currentSno;
   window.lastGeneratedTotal = total;
+  window.lastGeneratedPaid = paid;
   window.lastGeneratedCustName = document.getElementById('custName').value;
   window.lastGeneratedItems = itemList;
 
@@ -3120,6 +3182,7 @@ function generateBill(openFile = true){
     model: document.getElementById('model').value,
     items: itemList,
     total: total,
+    paid: paid,
     receiverSignature: window.receiverSignatureDataUrl || null
   });
 
@@ -3239,6 +3302,7 @@ function newBillCreate(skipConfirm){
   document.getElementById('itemsBody').innerHTML = '';
   addRow();
   calcTotal();
+  setPaidField(null);
   window.editingBillNo = null;
   generateNextBillNo();
   updateLiveClock();
@@ -3625,6 +3689,7 @@ function renderBillHistory(){
         </div>
         <div style="font-size:12px; color:#555; margin:4px 0;">${rec.edited ? 'Edited: ' : ''}${rec.dateTime}${rec.edited && rec.firstSavedAt ? ' <span style="color:#999;">(Created: ' + rec.firstSavedAt + ')</span>' : ''}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
+        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span></div>` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
         <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Tap to refill the form · Press and hold to delete'}</div>
       </div>
@@ -3817,6 +3882,7 @@ function restoreBillToForm(idx){
   // Always keep at least one editable row, just like a new bill.
   if(!tbody.children.length) addRow();
   calcTotal();
+  setPaidField(rec.paid);
 
   window.receiverSignatureDataUrl = rec.receiverSignature || null;
   updateSignatureButtonLabel();
@@ -3856,6 +3922,7 @@ function redownloadBill(idx){
     pBody.appendChild(row);
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + rec.total.toFixed(2));
+  fillInvoicePayment(rec.total, rec.paid);
 
   const recvImg = document.getElementById('p_receiverSign');
   if(rec.receiverSignature){
@@ -4078,6 +4145,10 @@ function buildBillMessage(){
   });
   msg += `${line}\n`;
   msg += `💰 *TOTAL AMOUNT: ₹${total}*\n`;
+  if(typeof window.lastGeneratedPaid === 'number'){
+    msg += `✅ *Received: ₹${window.lastGeneratedPaid.toFixed(2)}*\n`;
+    msg += `⏳ *Balance Due: ₹${billBalance(window.lastGeneratedTotal || 0, window.lastGeneratedPaid).toFixed(2)}*\n`;
+  }
   msg += `${line}\n\n`;
   msg += `📄 Please find your bill PDF attached.\n\n`;
   msg += `For any query, feel free to contact us:\n`;
@@ -4148,9 +4219,16 @@ function generateUPIQR(){
     alert('Please add items and set the bill amount first.');
     return;
   }
+  // Part payment already received: the QR asks only for the balance.
+  const paid = getPaidAmount();
+  const due = billBalance(total, paid);
+  if(due <= 0){
+    alert('Is bill ka pura paisa mil chuka hai.');
+    return;
+  }
   const billNo = document.getElementById('sno').value || '';
   const custName = document.getElementById('custName').value || '';
-  const upiUrl = buildUpiUrl(total, billNo);
+  const upiUrl = buildUpiUrl(due, billNo);
 
   // Size the QR to comfortably fit the screen (with room for the white
   // padding around it) instead of a fixed size that can overflow on
@@ -4205,7 +4283,7 @@ function generateUPIQR(){
   logo.innerHTML = `<span style="font-weight:900; font-style:italic; color:${qrColor}; font-size:${Math.round(logoSize*0.24)}px; letter-spacing:0.5px;">AVROK</span>`;
   qrDivFull.appendChild(logo);
 
-  document.getElementById('upiAmountDisplayFull').textContent = total.toFixed(2);
+  document.getElementById('upiAmountDisplayFull').textContent = due.toFixed(2);
   document.getElementById('upiCustNameDisplay').textContent = custName ? `Customer: ${custName}` : '';
   document.getElementById('qrFullscreen').style.display = 'flex';
 
@@ -4234,7 +4312,8 @@ function generateUPIQR(){
   dlLogo.innerHTML = `<span style="font-weight:900; font-style:italic; color:${qrColor}; font-size:${Math.round(dlLogoSize*0.24)}px; letter-spacing:0.5px;">AVROK</span>`;
   qrDivDownload.appendChild(dlLogo);
 
-  document.getElementById('qrDownloadAmount').textContent = '₹ ' + total.toFixed(2);
+  document.getElementById('qrDownloadAmount').textContent = '₹ ' + due.toFixed(2);
+  document.getElementById('qrDownloadLabel').textContent = paid ? 'Balance Amount is' : 'Total Amount is';
 }
 
 // Called when the shopkeeper taps "Payment Received" after confirming the
@@ -4256,6 +4335,8 @@ function confirmPaymentAndSend(){
   // blank/empty.
   const billReady = downloadQR(false).then(() => {
     closeQRFullscreen();
+    // The QR amount has now been received, so nothing is left to pay.
+    if(getPaidAmount() !== null) markFullPaid();
     return generateBill(false);
   });
   deliverBillOnWhatsApp(mobile, waWindow, billReady);
