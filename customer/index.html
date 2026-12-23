@@ -560,5 +560,18 @@ function ok(){cp.innerHTML='<svg class="ic" viewBox="0 0 24 24" width="1em" heig
 function fb(){var i=document.createElement('input');i.value=N;document.body.appendChild(i);i.select();try{document.execCommand('copy');}catch(x){}document.body.removeChild(i);ok();}
 cp.onclick=function(){try{navigator.clipboard.writeText(N).then(ok,fb);}catch(x){fb();}};})();
 </script>
+  <button type="button" id="logoutBtn" hidden style="position:fixed; left:12px; bottom:calc(84px + env(safe-area-inset-bottom, 0px)); z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,.3); background:#e63946; color:#fff; border:none; border-radius:8px; padding:9px 14px; font:700 14px/1 inherit; font-family:inherit; cursor:pointer;">Logout</button>
+<script>
+/* Shown only to someone who entered through "Customer" in the app: goes back to the first screen. */
+(function(){ try{
+  if(localStorage.getItem('avrokRole') !== 'customer') return;
+  var b = document.getElementById('logoutBtn'); b.hidden = false;
+  b.onclick = function(){
+    if(!confirm('Logout?')) return;
+    try{ localStorage.removeItem('avrokRole'); sessionStorage.setItem('avrokAutoDone','1'); }catch(e){}
+    location.href = '../';
+  };
+}catch(e){} })();
+</script>
 </body>
 </html>
