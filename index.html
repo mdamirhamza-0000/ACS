@@ -915,6 +915,13 @@
     return true;
   };
 
+  window.saveBillSeqToFirebase = function(year, n){
+    const user = fbAuth.currentUser;
+    if(!user || !n) return;
+    runTransaction(ref(fbDb, 'users/' + user.uid + '/billSeq/' + year), old => Math.max(old || 0, n))
+      .catch(e => console.warn('Bill number save failed:', e));
+  };
+
   window.restoreBillHistoryFromFirebase = async function(){
     const user = window.currentFirebaseUser || fbAuth.currentUser;
     if(!user) return false;
@@ -969,6 +976,13 @@
       remove(ref(fbDb, 'users/' + user.uid + '/bills/' + k)).catch(() => {})
     ));
 
+    // The last bill number is kept in the cloud too, so a new phone or a cleared
+    // app does not start again from 0001.
+    try {
+      const year = String(new Date().getFullYear());
+      const seqSnap = await get(ref(fbDb, 'users/' + user.uid + '/billSeq/' + year));
+      setLastBillSeq(year, Number(seqSnap.val()) || 0);
+    } catch(e) { console.warn('Bill number restore failed:', e); }
     window.avrokHistoryUid = user.uid;
     window.dispatchEvent(new CustomEvent('avrokFirebaseBillHistoryReady'));
     return merged;
@@ -3100,7 +3114,7 @@ function paymentLines(total, payments){
   let left = total;
   return (payments || []).map(x => {
     left = billBalance(left, Number(x.amount));
-    return `₹${Number(x.amount).toFixed(2)} mila · Baki ₹${left.toFixed(2)}`;
+    return `${x.at ? x.at + ' — ' : ''}₹${Number(x.amount).toFixed(2)} mila · Baki ₹${left.toFixed(2)}`;
   });
 }
 function setPaidField(paid, payments){
@@ -3139,11 +3153,11 @@ function fillInvoicePayment(total, paid, payments){
     : (list.length > 1 ? 'REVISED BILL · FINAL PAYMENT' : 'BILL / CASH MEMO');
   dueRow.querySelectorAll('td').forEach(td => td.style.color = !has ? '' : due > 0 ? '#c62828' : '#1a7a3e');
   let left = total; // what was still due after each payment
-  list.forEach((x, i) => {
+  list.forEach(x => {
     left = billBalance(left, Number(x.amount));
     const tr = document.createElement('tr');
     tr.className = 'inv-total-row p_payRow';
-    tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT ${i + 1} RECEIVED · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Baki ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
+    tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT RECEIVED · ${escPay(x.at)} · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Baki ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
     dueRow.parentNode.insertBefore(tr, dueRow);
   });
   // The single RECEIVED row is only needed when nothing has been paid yet.
@@ -3443,6 +3457,8 @@ function appendWorkPhotosPage(pdf, billNo){
 function generateBill(openFile = true){
   const problem = paymentError();
   if(problem){ alert(problem); return Promise.reject(new Error(problem)); }
+  const usedNo = document.getElementById('sno').value;
+  if((getBillHistory() || []).some(r => r.billNo === usedNo)) generateNextBillNo();
   // Fill invoice template with entered data
   const snoInput = document.getElementById('sno');
   const currentSno = snoInput.value;
@@ -4016,6 +4032,7 @@ function getBillHistory(){
 
 // When cloud history arrives after Google login, refresh the open history UI.
 window.addEventListener('avrokFirebaseBillHistoryReady', () => {
+  generateNextBillNo();
   const overlay = document.getElementById('historyOverlay');
   if(overlay && overlay.style.display !== 'none') renderBillHistory();
   if(document.getElementById('dueOverlay').style.display !== 'none') renderDueBills();
@@ -4470,6 +4487,7 @@ function getLastBillSeq(year){
 function setLastBillSeq(year, n){
   billSeqMemory[year] = Math.max(billSeqMemory[year] || 0, n);
   try { localStorage.setItem(getBillSeqStorageKey(year), String(getLastBillSeq(year))); } catch(e){}
+  if(window.saveBillSeqToFirebase) window.saveBillSeqToFirebase(year, getLastBillSeq(year));
 }
 function formatBillNo(year, seq){
   return `${BILL_NO_PREFIX}/${year}/${String(seq).padStart(4, '0')}`;
