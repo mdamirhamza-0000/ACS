@@ -2154,19 +2154,9 @@
 </head>
 <body>
 <!-- app-open splash (animation: avrok-show.js) -->
-<div id="avrokSplash" aria-hidden="true">
-  <div class="splash-stage">
-    <div class="splash-glow"></div>
-    <div class="splash-ring"></div>
-    <img class="splash-logo" src="avrok-logo.jpg" alt="">
-  </div>
-  <div class="splash-title">AVROK <em>AC SERVICE</em></div>
-  <div class="splash-bar"><span></span></div>
-</div>
+<div id="avrokSplash" aria-hidden="true"></div>
 <script>try{ if(sessionStorage.getItem('avrokSplashSeen')){ var _sp=document.getElementById('avrokSplash'); if(_sp) _sp.remove(); } else { sessionStorage.setItem('avrokSplashSeen','1'); } }catch(e){}</script>
 <div id="roleGate">
-  <img class="rg-logo" src="avrok-logo.jpg" alt="">
-  <h1 class="rg-title">AVROK <em>AC SERVICE</em></h1>
   <p class="rg-sub">Choose how you want to continue</p>
   <button type="button" class="rg-btn rg-cust" onclick="try{localStorage.setItem('avrokRole','customer');sessionStorage.setItem('avrokAutoDone','1');}catch(e){} window.location.href='customer/'">
     <span class="rg-ico"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#2e9e5b"/><circle cx="12" cy="9" r="5.2" fill="#f2b98a"/><path d="M6.800 9C6.500 4.500 9 2.800 12 2.800s5.500 1.700 5.200 6.200C15.500 7 13 6.500 11 5.800 10 7.500 8.500 8.500 6.800 9z" fill="#4e342e"/></svg></span><span><b>Customer</b><small>Book electrician or AC service, no login needed</small></span>
@@ -2179,6 +2169,7 @@
   </button>
   <div class="rg-note">AVROK AC SERVICE • Gurgaon</div>
 </div>
+<script src="avrok-show.js"></script>
 <script>
 /* Pichli baar jis role se login kiya tha, app dobara kholne par seedha wahi khule (is session mein sirf ek baar). */
 (function(){ try{
@@ -6257,6 +6248,5 @@ window.refreshDocumentNumbers = function(){
   </div>
 </div>
 
-<script src="avrok-show.js" defer></script>
 </body>
 </html>
