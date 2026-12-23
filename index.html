@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
@@ -310,7 +310,7 @@
     const u = fbAuth.currentUser;
     if(isOwnerUser(u)){ hideGate('manager'); return; }
     if(u){ try{ await signOut(fbAuth); }catch(e){} } // galat account ho to hata do
-    setLoginMsg('Manager login sirf ' + EMPLOYEE_OWNER_EMAIL + ' account se hota hai.');
+    setLoginMsg('Manager login works only with the ' + EMPLOYEE_OWNER_EMAIL + ' account.');
     showLoginScreen();
   };
   // Employee: account "active" hai ya nahi (manager ne band to nahi kiya) Firebase se check
@@ -333,8 +333,8 @@
   window.avrokEmployeeLogin = async function(){
     const id = empKey(document.getElementById('empIdInput').value);
     const pw = document.getElementById('empPwInput').value || '';
-    if(!id || !pw){ setEmpMsg('Employee ID aur password dono daalein.'); return; }
-    const btn = document.getElementById('empGoBtn'); btn.disabled = true; btn.textContent = 'Login ho raha hai...';
+    if(!id || !pw){ setEmpMsg('Enter both Employee ID and password.'); return; }
+    const btn = document.getElementById('empGoBtn'); btn.disabled = true; btn.textContent = 'Logging in...';
     rolePending = 'employee'; setEmpMsg('');
     try{
       // Manager ne ID badli ho to nayi ID asli account se judi hoti hai ('!' = purani, band ID)
@@ -347,7 +347,7 @@
       // baaki kaam onAuthStateChanged -> avrokRoleOnAuth mein hota hai
     }catch(e){
       const c = (e && e.code) || '';
-      setEmpMsg(/too-many/.test(c) ? 'Bahut baar galat try kiya. Thodi der baad dobara karein.' : (/network/.test(c) ? 'Internet check karein.' : 'Employee ID ya password galat hai.'));
+      setEmpMsg(/too-many/.test(c) ? 'Too many wrong attempts. Try again later.' : (/network/.test(c) ? 'Check your internet.' : 'Wrong Employee ID or password.'));
     }
     btn.disabled = false; btn.textContent = 'Login';
   };
@@ -372,7 +372,7 @@
         setLoginMsg(''); hideGate('manager');
       } else if(user){
         signOut(fbAuth).catch(()=>{});
-        setLoginMsg('Yeh account Manager login ke liye allowed nahi hai. Sirf ' + EMPLOYEE_OWNER_EMAIL + ' use karein.');
+        setLoginMsg('This account cannot log in as Manager. Use only ' + EMPLOYEE_OWNER_EMAIL + '.');
         showLoginScreen();
       } else {
         showLoginScreen();
@@ -380,9 +380,9 @@
     } else if(rolePending === 'employee'){
       if(isEmployeeUser(user)){
         if(await verifyEmployee(user)){ hideEmpLogin(); setEmpMsg(''); hideGate('employee'); }
-        else { signOut(fbAuth).catch(()=>{}); setEmpMsg('Yeh Employee account band hai ya registered nahi hai. Manager se baat karein.'); showEmpLogin(); }
+        else { signOut(fbAuth).catch(()=>{}); setEmpMsg('This Employee account is disabled or not registered. Contact the manager.'); showEmpLogin(); }
       } else if(user){
-        signOut(fbAuth).catch(()=>{}); setEmpMsg('Yeh Employee account nahi hai.'); showEmpLogin();
+        signOut(fbAuth).catch(()=>{}); setEmpMsg('This is not an Employee account.'); showEmpLogin();
       }
     } else if(activeRole){
       const ok = activeRole === 'manager' ? isOwnerUser(user) : isEmployeeUser(user);
@@ -455,7 +455,7 @@
       const data = await emShrinkPhoto(file);
       if(isEdit) emEdPhoto = data; else emNewPhoto = data;
       document.getElementById(isEdit ? 'emEdPreview' : 'emNewPreview').innerHTML = emAvatar(data);
-    }catch(e){ emMsg('Yeh photo nahi khuli. Doosri photo chunein.', false); }
+    }catch(e){ emMsg('Could not open this photo. Choose another one.', false); }
   };
   window.removeEmployeePhoto = function(){ emEdPhoto = ''; document.getElementById('emEdPreview').innerHTML = emAvatar('', emVal('emEdName')); };
   window.useSerialId = function(){ document.getElementById('emEdId').value = emFormatId(emNextSeq()); };
@@ -473,44 +473,44 @@
     document.getElementById('emNewId').value = emFormatId(emNextSeq());
     const all = Object.entries(emList).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
     const rows = all.filter(([, v]) => !v.deleted && !v.purged), gone = all.filter(([, v]) => v.deleted && !v.purged);
-    const warn = emPwOk ? '' : '<div class="em-warn">Password dekhne aur ID badalne ke liye Firebase Console mein naye rules publish karein.</div>';
-    const none = rows.length ? '' : '<div style="color:#777;font-size:13px;">Abhi koi employee nahi hai.</div>';
+    const warn = emPwOk ? '' : '<div class="em-warn">Publish the new rules in Firebase Console to view passwords and change IDs.</div>';
+    const none = rows.length ? '' : '<div style="color:#777;font-size:13px;">No employees yet.</div>';
     box.innerHTML = warn + none + rows.map(([uid, v]) => {
       const u = emEsc(uid), pw = emPw[uid] || '';
       if(emEditing === uid){
         return '<div class="em-edit">' +
           '<div class="em-photorow"><span id="emEdPreview">' + emAvatar(v.photo, v.name) + '</span>' +
-          '<label class="em-pick">Photo badlein<input type="file" accept="image/*" hidden onchange="window.pickEmployeePhoto(this,true)"></label>' +
-          '<button type="button" onclick="window.removeEmployeePhoto()">Hatayein</button></div>' +
+          '<label class="em-pick">Change photo<input type="file" accept="image/*" hidden onchange="window.pickEmployeePhoto(this,true)"></label>' +
+          '<button type="button" onclick="window.removeEmployeePhoto()">Remove</button></div>' +
           '<label>Employee ID<input id="emEdId" type="text" autocapitalize="off" spellcheck="false" value="' + emEsc(v.empId) + '"></label>' +
           (/^ACS\/E-ID\//.test(v.empId || '') ? '' : '<button type="button" class="em-serial" onclick="window.useSerialId()">Nayi serial ID lagayein (' + emEsc(emFormatId(emNextSeq())) + ')</button>') +
-          '<label>Naam<input id="emEdName" type="text" value="' + emEsc(v.name) + '"></label>' +
+          '<label>Name<input id="emEdName" type="text" value="' + emEsc(v.name) + '"></label>' +
           (pw ? '<label>Password<input id="emEdPw" type="text" autocomplete="off" value="' + emEsc(pw) + '"></label>'
-              : '<label>Abhi wala password (sirf password badalne ke liye)<input id="emEdOldPw" type="text" autocomplete="off"></label>' +
-                '<label>Naya password<input id="emEdPw" type="text" autocomplete="off" placeholder="Khali chhodein to nahi badlega"></label>') +
+              : '<label>Current password (only to change password)<input id="emEdOldPw" type="text" autocomplete="off"></label>' +
+                '<label>New password<input id="emEdPw" type="text" autocomplete="off" placeholder="Leave blank to keep it"></label>') +
           '<div class="em-actions"><button type="button" class="em-save" id="emEdSave" onclick="window.saveEmployee(\'' + u + '\')">Save</button>' +
           '<button type="button" onclick="window.editEmployee(null)">Cancel</button></div></div>';
       }
       const pwLine = pw
-        ? 'Password: ' + (emShown.has(uid) ? emEsc(pw) : '••••••') + ' <a href="#" onclick="window.showEmployeePw(\'' + u + '\');return false;">' + (emShown.has(uid) ? 'Chhupayein' : 'Dekhein') + '</a>'
-        : 'Password: abhi save nahi (employee ke agle login par aa jayega)';
-      return '<div class="em-row">' + emAvatar(v.photo, v.name) + '<b>' + emEsc(v.name || v.empId) + '<small>ID: ' + emEsc(v.empId) + ' • ' + (v.active ? 'Active' : 'Band') + '</small><small>' + pwLine + '</small></b>' +
+        ? 'Password: ' + (emShown.has(uid) ? emEsc(pw) : '••••••') + ' <a href="#" onclick="window.showEmployeePw(\'' + u + '\');return false;">' + (emShown.has(uid) ? 'Hide' : 'Show') + '</a>'
+        : 'Password: not saved yet (appears after the next employee login)';
+      return '<div class="em-row">' + emAvatar(v.photo, v.name) + '<b>' + emEsc(v.name || v.empId) + '<small>ID: ' + emEsc(v.empId) + ' • ' + (v.active ? 'Active' : 'Disabled') + '</small><small>' + pwLine + '</small></b>' +
         '<button type="button" onclick="window.editEmployee(\'' + u + '\')">Edit</button>' +
-        '<button type="button" onclick="window.toggleEmployee(\'' + u + '\',' + (v.active ? 'false' : 'true') + ')">' + (v.active ? 'Band karein' : 'Chalu karein') + '</button>' +
+        '<button type="button" onclick="window.toggleEmployee(\'' + u + '\',' + (v.active ? 'false' : 'true') + ')">' + (v.active ? 'Disable' : 'Enable') + '</button>' +
         '<button type="button" class="em-del" onclick="window.deleteEmployee(\'' + u + '\')">Delete</button></div>';
     }).join('') + renderDeleted(gone);
   }
   function renderDeleted(gone){
     const head = '<button type="button" class="em-trash" onclick="window.showDeletedEmployees()"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="5" y="7" width="14" height="15" rx="2" fill="#e5533d"/><rect x="3" y="4" width="18" height="2.6" rx="1" fill="#b63a27"/><rect x="9" y="1.8" width="6" height="2.4" rx="1" fill="#b63a27"/><path d="M9 10.500v8M12 10.500v8M15 10.500v8" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Deleted Employees (' + gone.length + ') ' + (emShowDeleted ? '<svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg>') + '</button>';
     if(!emShowDeleted) return head;
-    if(!gone.length) return head + '<div style="color:#777;font-size:13px;padding:8px 0;">Koi deleted employee nahi hai.</div>';
+    if(!gone.length) return head + '<div style="color:#777;font-size:13px;padding:8px 0;">No deleted employees.</div>';
     return head + gone.map(([uid, v]) => {
       const u = emEsc(uid), open = emOpen.has(uid);
       const record = !open ? '' : '<div class="em-record">Join: ' + emDate(v.createdAt) + '<br>Delete: ' + emDate(v.deletedAt) +
-        '<br>Password: ' + (emPw[uid] ? emEsc(emPw[uid]) : 'save nahi hai') + '<br>' + (emBills[uid] || 'Bills load ho rahe hain...') + '</div>';
+        '<br>Password: ' + (emPw[uid] ? emEsc(emPw[uid]) : 'not saved') + '<br>' + (emBills[uid] || 'Loading bills...') + '</div>';
       return '<div class="em-row">' + emAvatar(v.photo, v.name) + '<b>' + emEsc(v.name || v.empId) + '<small>ID: ' + emEsc(v.empId) + ' • Deleted ' + emDate(v.deletedAt) + '</small></b>' +
-        '<button type="button" onclick="window.showEmployeeRecord(\'' + u + '\')">' + (open ? 'Record band karein' : 'Record dekhein') + '</button>' +
-        '<button type="button" onclick="window.restoreEmployee(\'' + u + '\')">Dobara chalu karein</button>' +
+        '<button type="button" onclick="window.showEmployeeRecord(\'' + u + '\')">' + (open ? 'Close record' : 'View record') + '</button>' +
+        '<button type="button" onclick="window.restoreEmployee(\'' + u + '\')">Enable again</button>' +
         '<button type="button" class="em-del" onclick="window.purgeEmployee(\'' + u + '\')">Permanent delete</button>' + record + '</div>';
     }).join('');
   }
@@ -523,26 +523,26 @@
       (await get(ref(fbDb, 'users/' + uid + '/bills'))).forEach(ch => { list.push(ch.val() || {}); });
       list.sort((a, b) => String(b.billNo || '').localeCompare(String(a.billNo || '')));
       emBills[uid] = '<b>Bills: ' + list.length + '</b>' + list.map(r => '<div>' + emEsc(r.billNo) + ' • ' + emEsc(r.dateTime) + '<br>' + emEsc(r.custName || 'Customer') + ' • ₹' + emEsc(r.total) + '</div>').join('');
-    }catch(e){ emBills[uid] = 'Bills dekhne ke liye Firebase rules dobara publish karein.'; }
+    }catch(e){ emBills[uid] = 'Publish the Firebase rules again to view bills.'; }
     if(emOpen.has(uid)) renderEmployees();
   };
   window.deleteEmployee = async function(uid){
     const v = emList[uid]; if(!v) return;
-    if(!confirm((v.name || v.empId) + ' ko delete karein?\n\nLogin band ho jayega. Record "Deleted Employees" mein rahega aur dobara chalu kar sakte hain.')) return;
+    if(!confirm((v.name || v.empId) + ': delete this employee?\n\nLogin will be disabled. The record stays in "Deleted Employees" and can be enabled again.')) return;
     try{
       await update(ref(fbDb, 'employees/' + uid), { active: false, deleted: true, deletedAt: Date.now() });
-      await loadEmployees(); emMsg('Delete ho gaya. "Deleted Employees" mein milega.', true);
-    }catch(e){ emMsg('Delete nahi hua: ' + ((e && e.code) || e), false); }
+      await loadEmployees(); emMsg('Deleted. Find it in "Deleted Employees".', true);
+    }catch(e){ emMsg('Delete failed: ' + ((e && e.code) || e), false); }
   };
   window.restoreEmployee = async function(uid){
     try{
       await update(ref(fbDb, 'employees/' + uid), { active: true, deleted: null, deletedAt: null });
-      emOpen.delete(uid); await loadEmployees(); emMsg('Employee dobara chalu ho gaya. Purani ID aur password se login hoga.', true);
-    }catch(e){ emMsg('Chalu nahi hua: ' + ((e && e.code) || e), false); }
+      emOpen.delete(uid); await loadEmployees(); emMsg('Employee enabled again. The old ID and password will work.', true);
+    }catch(e){ emMsg('Could not enable: ' + ((e && e.code) || e), false); }
   };
   window.purgeEmployee = async function(uid){
     const v = emList[uid]; if(!v || !v.deleted) return;
-    if(!confirm((v.name || v.empId) + ' ko HAMESHA ke liye delete karein?\n\nNaam, photo, password aur record wapas nahi aayega.')) return;
+    if(!confirm((v.name || v.empId) + ': delete PERMANENTLY?\n\nName, photo, password and record cannot be recovered.')) return;
     const authId = v.authId || v.empId;
     try{
       // Login account bhi hata dein (tabhi ho sakta hai jab password save ho)
@@ -553,14 +553,14 @@
       // Sirf ID number bachta hai, taaki serial dobara kisi ko na mile
       await set(ref(fbDb, 'employees/' + uid), { empId: v.empId, authId: authId, active: false, purged: true, deletedAt: v.deletedAt || Date.now() });
       try{ await remove(ref(fbDb, 'employeeSecrets/' + uid)); }catch(e){}
-      emOpen.delete(uid); await loadEmployees(); emMsg('Permanent delete ho gaya.', true);
-    }catch(e){ emMsg('Delete nahi hua: ' + ((e && e.code) || e), false); }
+      emOpen.delete(uid); await loadEmployees(); emMsg('Permanently deleted.', true);
+    }catch(e){ emMsg('Delete failed: ' + ((e && e.code) || e), false); }
   };
   async function loadEmployees(){
     const box = document.getElementById('empMgrList'); if(!box) return;
-    box.textContent = 'Load ho raha hai...';
+    box.textContent = 'Loading...';
     try{ await fetchEmployees(); renderEmployees(); }
-    catch(e){ box.innerHTML = '<div style="color:#c0392b;font-size:13px;">Employee list nahi aayi. Firebase rules mein "employees" add karein. (' + emEsc((e && e.code) || e) + ')</div>'; }
+    catch(e){ box.innerHTML = '<div style="color:#c0392b;font-size:13px;">Could not load employees. Add "employees" to the Firebase rules. (' + emEsc((e && e.code) || e) + ')</div>'; }
   }
   window.openEmpManager = function(){
     if(!isOwnerUser(fbAuth.currentUser)) return;
@@ -572,7 +572,7 @@
   window.editEmployee = function(uid){ emEditing = uid; emEdPhoto = undefined; emMsg(''); renderEmployees(); };
   window.toggleEmployee = async function(uid, active){
     try{ await update(ref(fbDb, 'employees/' + uid), { active: !!active }); loadEmployees(); }
-    catch(e){ emMsg('Update nahi hua: ' + ((e && e.code) || e), false); }
+    catch(e){ emMsg('Update failed: ' + ((e && e.code) || e), false); }
   };
   window.saveEmployee = async function(uid){
     const v = emList[uid]; if(!v) return;
@@ -580,13 +580,13 @@
     const key = empKey(id), oldKey = empKey(v.empId), name = emVal('emEdName').trim();
     const pw = emVal('emEdPw'), stored = emPw[uid] || '', oldPw = stored || emVal('emEdOldPw');
     const idChanged = id !== v.empId, pwChanged = !!pw && pw !== stored;
-    if(idChanged && (key.length < 3 || !/^[A-Za-z0-9_\/-]+$/.test(id))){ emMsg('Employee ID mein sirf a-z, 0-9, "/" aur "-" chalega (kam se kam 3).', false); return; }
-    if(idChanged && Object.entries(emList).some(([k, x]) => k !== uid && empKey(x.empId) === key)){ emMsg('Yeh Employee ID doosre employee ki hai.', false); return; }
-    if(!name){ emMsg('Employee ka naam daalein.', false); return; }
-    if(pwChanged && pw.length < 6){ emMsg('Password kam se kam 6 akshar ka ho.', false); return; }
-    if(pwChanged && !oldPw){ emMsg('Password badalne ke liye abhi wala password daalein, ya employee ko ek baar login karne dein.', false); return; }
+    if(idChanged && (key.length < 3 || !/^[A-Za-z0-9_\/-]+$/.test(id))){ emMsg('Employee ID can use only a-z, 0-9, "/" and "-" (at least 3).', false); return; }
+    if(idChanged && Object.entries(emList).some(([k, x]) => k !== uid && empKey(x.empId) === key)){ emMsg('This Employee ID belongs to another employee.', false); return; }
+    if(!name){ emMsg('Enter the employee name.', false); return; }
+    if(pwChanged && pw.length < 6){ emMsg('Password must be at least 6 characters.', false); return; }
+    if(pwChanged && !oldPw){ emMsg('To change the password, enter the current one or let the employee log in once.', false); return; }
     const btn = document.getElementById('emEdSave'); btn.disabled = true;
-    emMsg('Save ho raha hai...', true);
+    emMsg('Saving...', true);
     const authId = v.authId || v.empId; // Firebase account wali asli ID
     let pwDone = false;
     try{
@@ -611,23 +611,23 @@
       await update(ref(fbDb), changes);
       emEditing = null;
       await loadEmployees();
-      emMsg('Save ho gaya. ID: ' + id + (pwChanged ? ' | Naya password: ' + pw : ''), true);
+      emMsg('Saved. ID: ' + id + (pwChanged ? ' | New password: ' + pw : ''), true);
     }catch(e){
       const c = ((e && e.code) || '') + ' ' + ((e && e.message) || e);
-      const why = /invalid-credential|wrong-password|user-not-found/i.test(c) ? 'Abhi wala password galat hai.'
-        : /too-many/i.test(c) ? 'Bahut baar try kiya. Thodi der baad karein.'
-        : /permission/i.test(c) ? 'Firebase rules publish nahi hue (employeeLogins / employeeSecrets).'
-        : /network/i.test(c) ? 'Internet check karein.' : c;
+      const why = /invalid-credential|wrong-password|user-not-found/i.test(c) ? 'The current password is wrong.'
+        : /too-many/i.test(c) ? 'Too many attempts. Try again later.'
+        : /permission/i.test(c) ? 'Firebase rules are not published (employeeLogins / employeeSecrets).'
+        : /network/i.test(c) ? 'Check your internet.' : c;
       btn.disabled = false;
-      emMsg((pwDone ? 'Password badal gaya, baaki save nahi hua: ' : 'Save nahi hua: ') + why, false);
+      emMsg((pwDone ? 'Password changed, the rest was not saved: ' : 'Save failed: ') + why, false);
     }
   };
   window.addEmployee = async function(){
     const name = emVal('emNewName').trim(), pw = emVal('emNewPw');
-    if(!name){ emMsg('Employee ka naam daalein.', false); return; }
-    if(pw.length < 6){ emMsg('Password kam se kam 6 akshar ka ho.', false); return; }
+    if(!name){ emMsg('Enter the employee name.', false); return; }
+    if(pw.length < 6){ emMsg('Password must be at least 6 characters.', false); return; }
     const btn = document.querySelector('#empMgrOverlay .em-add'); btn.disabled = true;
-    emMsg('Ban raha hai...', true);
+    emMsg('Creating...', true);
     try{
       await fetchEmployees();
       const secAuth = emSecAuth();
@@ -644,10 +644,10 @@
       ['emNewName','emNewPw'].forEach(x => { document.getElementById(x).value = ''; });
       emNewPhoto = ''; document.getElementById('emNewPreview').innerHTML = emAvatar('', '+');
       await loadEmployees();
-      emMsg('Employee "' + name + '" ban gaya. ID: ' + id + ' | Password: ' + pw, true);
+      emMsg('Employee "' + name + '" created. ID: ' + id + ' | Password: ' + pw, true);
     }catch(e){
       const c = (e && e.code) || '';
-      emMsg(/weak-password/.test(c) ? 'Password kamzor hai.' : (/permission/i.test(c + (e && e.message)) ? 'Firebase rules mein "employees" allow nahi hai.' : 'Nahi ban paya: ' + (c || e)), false);
+      emMsg(/weak-password/.test(c) ? 'Weak password.' : (/permission/i.test(c + (e && e.message)) ? 'The Firebase rules do not allow "employees".' : 'Could not create: ' + (c || e)), false);
     }
     btn.disabled = false;
   };
@@ -779,12 +779,12 @@
   };
   window.sendOwnerVerification = async function(){
     const u = fbAuth.currentUser;
-    if(!u){ alert('Pehle login karein.'); return; }
+    if(!u){ alert('Please log in first.'); return; }
     try{
       await sendEmailVerification(u);
-      alert('Verification link ' + (u.email || 'aapke email') + ' par bhej diya hai.\n\nGmail kholkar us link par click karein (Spam folder bhi dekhein), phir yahan aakar "Try again" dabayein.');
+      alert('A verification link was sent to ' + (u.email || 'aapke email') + '.\n\nOpen Gmail, click the link (check Spam too), then come back and tap "Try again".');
     }catch(e){
-      alert('Verification email nahi ja paya: ' + ((e && e.message) || e));
+      alert('Could not send the verification email: ' + ((e && e.message) || e));
     }
   };
   window.refreshOrdersUser = async function(){
@@ -832,7 +832,7 @@
   window.numberServiceOrders = function(list){
     ordManagerOnly();
     const run = ordNumbering.then(async () => {
-      const todo = list.filter(o => !o.orderNo && o.service !== 'Visit (booking nahi ki)').sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      const todo = list.filter(o => !o.orderNo && !['Visit (booking nahi ki)', 'Visit (not booked)'].includes(o.service)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
       for(const o of todo){
         const have = await get(ref(fbDb, 'serviceOrders/' + o.id + '/orderNo'));
         if(have.exists()){ o.orderNo = have.val(); continue; }
@@ -1003,7 +1003,7 @@
   const prEsc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const prKey = billNo => String(billNo).replace(/[.#$\[\]\/]/g, '_');
   const isManagerNow = () => document.body.classList.contains('role-manager') && isOwnerUser(fbAuth.currentUser);
-  const prFail = e => /permission/i.test(String(e && (e.code || e.message))) ? 'Firebase rules publish nahi hue (dueBills / paymentRequests).' : 'Internet check karke dobara karein.';
+  const prFail = e => /permission/i.test(String(e && (e.code || e.message))) ? 'Firebase rules are not published (dueBills / paymentRequests).' : 'Check your internet and try again.';
   let prAll = {}, prStop = null, prBusy = false;
 
   window.syncDueMirror = function(){
@@ -1039,7 +1039,7 @@
           else applyDuePayment(rec, r.amount, 'Cash', 0, id);
         }
         await set(ref(fbDb, 'paymentRequests/' + id + '/status'), status);
-        done.push(`${r.byName}: ₹${Number(r.amount).toFixed(2)} (${r.billNo}) ` + (status === 'approved' ? 'bill me jud gaya' : 'nahi juda, baki se zyada tha'));
+        done.push(`${r.byName}: ₹${Number(r.amount).toFixed(2)} (${r.billNo}) ` + (status === 'approved' ? 'added to the bill' : 'not added, more than the due amount'));
       }
     }catch(e){ console.warn('Employee payment apply failed:', e); }
     prBusy = false;
@@ -1076,15 +1076,15 @@
     if(isManagerNow()){
       title.textContent = 'Employee Payments';
       const list = Object.values(prAll).sort((a, b) => b.at - a.at).slice(0, 50);
-      const state = { pending: '⏳ Judna baki', approved: '✅ Bill me jud gaya', rejected: '✖ Nahi juda' };
+      const state = { pending: '⏳ Waiting to be added', approved: '✅ Added to bill', rejected: '✖ Not added' };
       box.innerHTML = list.length ? list.map(r => `<div style="${card}"><b>Bill ${prEsc(r.billNo)}</b><div>${prEsc(r.custName)}</div>
-        <div style="font-weight:800; color:#1a7a3e;">₹${Number(r.amount).toFixed(2)} mila</div>
+        <div style="font-weight:800; color:#1a7a3e;">₹${Number(r.amount).toFixed(2)} received</div>
         <div style="font-size:12px; color:#555;">${prEsc(r.byName)} · ${state[r.status]}</div></div>`).join('')
-        : '<p style="text-align:center; color:#777;">Abhi employee ki koi payment nahi hai.</p>';
+        : '<p style="text-align:center; color:#777;">No employee payments yet.</p>';
       return;
     }
     title.textContent = 'Due Payment';
-    box.innerHTML = '<p style="text-align:center;">Load ho raha hai…</p>';
+    box.innerHTML = '<p style="text-align:center;">Loading…</p>';
     try{
       const uid = fbAuth.currentUser.uid;
       const [dues, mine] = await Promise.all([get(ref(fbDb, 'dueBills')), get(query(ref(fbDb, 'paymentRequests'), orderByChild('byUid'), equalTo(uid)))]);
@@ -1096,28 +1096,28 @@
         if(open <= 0) return;
         const el = document.createElement('div');
         el.style.cssText = card;
-        el.innerHTML = `<b>Bill ${prEsc(d.billNo)}</b><div>${prEsc(d.custName)}</div><div style="font-weight:800; color:#c62828;">Baki ₹${open.toFixed(2)}</div>
-          <input type="number" inputmode="decimal" min="0" max="${open}" step="any" placeholder="Kitna mila (₹)" style="width:100%; box-sizing:border-box; margin-top:6px;">
-          <button type="button" class="add-row-btn" style="width:100%; margin-top:8px;">Payment jama karein</button>`;
+        el.innerHTML = `<b>Bill ${prEsc(d.billNo)}</b><div>${prEsc(d.custName)}</div><div style="font-weight:800; color:#c62828;">Due ₹${open.toFixed(2)}</div>
+          <input type="number" inputmode="decimal" min="0" max="${open}" step="any" placeholder="Amount received (₹)" style="width:100%; box-sizing:border-box; margin-top:6px;">
+          <button type="button" class="add-row-btn" style="width:100%; margin-top:8px;">Submit payment</button>`;
         const input = el.querySelector('input'), btn = el.querySelector('button');
         btn.onclick = async () => {
           const amount = parseFloat(input.value) || 0;
-          if(!(amount > 0) || amount > open){ alert(`Amount 1 se ₹${open.toFixed(2)} ke beech likhein.`); return; }
-          if(!confirm(`Bill ${d.billNo}: ₹${amount.toFixed(2)} jama karein?`)) return;
+          if(!(amount > 0) || amount > open){ alert(`Enter an amount from 1 to ₹${open.toFixed(2)}.`); return; }
+          if(!confirm(`Submit ₹${amount.toFixed(2)} for Bill ${d.billNo}?`)) return;
           btn.disabled = true;
           try{
             await set(ref(fbDb, 'paymentRequests/' + Date.now() + '_' + uid), { billNo: d.billNo, custName: d.custName, amount, byUid: uid,
               byName: String((window.currentEmployee && window.currentEmployee.name) || 'Employee'), at: Date.now(), status: 'pending' });
-            if(confirm('Jama ho gaya. Owner ko WhatsApp se bhi batayein?'))
-              window.open('https://wa.me/919155944307?text=' + encodeURIComponent(`Payment mila: Bill ${d.billNo}, ${d.custName}, ₹${amount.toFixed(2)}.`), '_blank');
+            if(confirm('Submitted. Also tell the owner on WhatsApp?'))
+              window.open('https://wa.me/919155944307?text=' + encodeURIComponent(`Payment received: Bill ${d.billNo}, ${d.custName}, ₹${amount.toFixed(2)}.`), '_blank');
             prRender();
           }catch(e){ btn.disabled = false; alert(prFail(e)); }
         };
         box.appendChild(el);
       });
-      if(!box.children.length) box.innerHTML = '<p style="text-align:center; color:#1a7a3e;">Koi bill baki nahi hai.</p>';
-      const label = { pending: '⏳ Jama, bill me judna baki', approved: '✅ Bill me jud gaya', rejected: '✖ Nahi juda, owner se baat karein' };
-      if(reqs.length) box.insertAdjacentHTML('beforeend', '<h3>Meri li hui payment</h3>' + reqs.slice(0, 30).map(r => `<div style="font-size:13px; padding:6px 0; border-top:1px solid #eee;">${prEsc(r.billNo)} · ₹${Number(r.amount).toFixed(2)} · ${label[r.status]}</div>`).join(''));
+      if(!box.children.length) box.innerHTML = '<p style="text-align:center; color:#1a7a3e;">No due bills.</p>';
+      const label = { pending: '⏳ Submitted, waiting to be added', approved: '✅ Added to bill', rejected: '✖ Not added, contact the owner' };
+      if(reqs.length) box.insertAdjacentHTML('beforeend', '<h3>Payments I collected</h3>' + reqs.slice(0, 30).map(r => `<div style="font-size:13px; padding:6px 0; border-top:1px solid #eee;">${prEsc(r.billNo)} · ₹${Number(r.amount).toFixed(2)} · ${label[r.status]}</div>`).join(''));
     }catch(e){ box.innerHTML = '<p style="color:#c62828;">' + prFail(e) + '</p>'; }
   }
 
@@ -2340,11 +2340,11 @@
   <div class="em-card">
     <button type="button" class="em-x" onclick="window.closeEmpManager()"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     <h3>Manage Employees</h3>
-    <label class="em-idlabel">Employee ID (serial se apne aap banti hai)<input id="emNewId" type="text" readonly></label>
-    <div class="em-photorow"><span id="emNewPreview"></span><label class="em-pick"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="6.5" width="20" height="14" rx="3" fill="#37474f"/><rect x="7.5" y="3.5" width="9" height="4" rx="1.5" fill="#546e7a"/><circle cx="12" cy="13.5" r="5" fill="#eceff1"/><circle cx="12" cy="13.5" r="3.4" fill="#1e88e5"/><circle cx="10.8" cy="12.3" r="1" fill="#bbdefb"/><circle cx="18.8" cy="9.5" r="1" fill="#ffca28"/></svg> Photo chunein<input type="file" accept="image/*" hidden onchange="window.pickEmployeePhoto(this,false)"></label></div>
-    <input id="emNewName" type="text" placeholder="Employee ka naam">
-    <input id="emNewPw" type="text" autocomplete="off" placeholder="Password (kam se kam 6 akshar)">
-    <button type="button" class="em-add" onclick="window.addEmployee()">+ Employee add karein</button>
+    <label class="em-idlabel">Employee ID (generated automatically)<input id="emNewId" type="text" readonly></label>
+    <div class="em-photorow"><span id="emNewPreview"></span><label class="em-pick"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="6.5" width="20" height="14" rx="3" fill="#37474f"/><rect x="7.5" y="3.5" width="9" height="4" rx="1.5" fill="#546e7a"/><circle cx="12" cy="13.5" r="5" fill="#eceff1"/><circle cx="12" cy="13.5" r="3.4" fill="#1e88e5"/><circle cx="10.8" cy="12.3" r="1" fill="#bbdefb"/><circle cx="18.8" cy="9.5" r="1" fill="#ffca28"/></svg> Choose photo<input type="file" accept="image/*" hidden onchange="window.pickEmployeePhoto(this,false)"></label></div>
+    <input id="emNewName" type="text" placeholder="Employee name">
+    <input id="emNewPw" type="text" autocomplete="off" placeholder="Password (at least 6 characters)">
+    <button type="button" class="em-add" onclick="window.addEmployee()">+ Add employee</button>
     <div id="empMgrMsg"></div>
     <div id="empMgrList"></div>
   </div>
@@ -2410,11 +2410,11 @@
   <button class="drawer-item" onclick="closeDrawer(); newBillCreate();"><span class="icon ic-blue"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span> New Bill Create</button>
   <button class="drawer-item" onclick="closeDrawer(); openSearchBill();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span> Search Bill</button>
   <button class="drawer-item" onclick="closeDrawer(); generateCustomerRecordPDF();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span> Customer Record PDF</button>
-  <button class="drawer-item" onclick="closeDrawer(); openDueBills();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span> Baki Bills</button>
+  <button class="drawer-item" onclick="closeDrawer(); openDueBills();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span> Due Bills</button>
   <button class="drawer-item" onclick="closeDrawer(); openBillHistory();"><span class="icon ic-green"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span> View All Bills Record</button>
   <button class="drawer-item" onclick="closeDrawer(); openQuotationHistoryFromMenu();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><circle cx="10" cy="15" r="2"/><path d="M14 17l3 3"/></svg></span> Quotation History (PDF)</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-green" style="font-size:20px;">✅</span> Employee Payments</button>
-  <button class="drawer-item emp-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-red" style="font-size:20px;">💰</span> Due Payment Lein</button>
+  <button class="drawer-item emp-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-red" style="font-size:20px;">💰</span> Collect Due Payment</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openEmpManager();"><span class="icon ic-blue" style="font-size:20px;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span>Manage Employees</span></button>
   <div class="drawer-recents-title">Recents</div>
   <div id="drawerRecentsList" class="drawer-recents-list"></div>
@@ -2513,7 +2513,7 @@
   <div class="panel">
     <h2>Work Done (optional)</h2>
     <div class="field">
-      <label>Work description (kya kaam kiya)</label>
+      <label>Work description (what was done)</label>
       <textarea id="workDesc" rows="3" placeholder="e.g. Gas filling, drain pipe cleaning, PCB repair..."></textarea>
     </div>
     <div class="grid2">
@@ -2528,7 +2528,7 @@
         <img id="workPreview2" alt="" style="display:none; margin-top:8px; max-width:100%; border-radius:8px;">
       </div>
     </div>
-    <p style="font-size:12px; color:#666; margin:6px 0 0;">Ye photos aur description bill PDF ke saath alag page par jud jayenge.</p>
+    <p style="font-size:12px; color:#666; margin:6px 0 0;">These photos and the description are added on a separate page of the bill PDF.</p>
   </div>
 
   <div class="panel">
@@ -2553,20 +2553,20 @@
     </div>
     <div id="subTotalLine" style="display:none; text-align:right; font-size:13px; margin-top:6px; color:#555;"></div>
     <div class="total-preview">Total: ₹ <span id="totalPreview">0.00</span></div>
-    <button type="button" class="add-row-btn" style="margin-top:10px;" onclick="togglePayBox()">💰 Payment: Mila / Baki</button>
-    <button type="button" class="add-row-btn due-open-btn" style="margin-top:10px;" onclick="openDueBills()">📋 Baki Bills dekhein</button>
+    <button type="button" class="add-row-btn" style="margin-top:10px;" onclick="togglePayBox()">💰 Payment: Received / Due</button>
+    <button type="button" class="add-row-btn due-open-btn" style="margin-top:10px;" onclick="openDueBills()">📋 View Due Bills</button>
     <div id="payBox" style="display:none; margin-top:10px; border:1px solid #dde3ee; border-radius:8px; padding:12px; background:#fafcff;">
-      <label for="paidAmount" style="display:block; font-weight:700; margin-bottom:6px;">Kitna paisa mila (₹)</label>
+      <label for="paidAmount" style="display:block; font-weight:700; margin-bottom:6px;">Amount received (₹)</label>
       <div style="display:flex; gap:8px;">
         <input type="number" id="paidAmount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="limitPaid()" style="flex:1; min-width:0;">
-        <button type="button" class="add-row-btn" style="width:auto; margin:0; white-space:nowrap;" onclick="markFullPaid()">Pura mila</button>
+        <button type="button" class="add-row-btn" style="width:auto; margin:0; white-space:nowrap;" onclick="markFullPaid()">Full amount</button>
       </div>
-      <label for="payMode" style="display:block; font-weight:700; margin:10px 0 6px;">Payment kaise mila</label>
+      <label for="payMode" style="display:block; font-weight:700; margin:10px 0 6px;">Payment mode</label>
       <select id="payMode" style="width:100%; box-sizing:border-box; padding:9px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select>
       <div style="margin-top:10px; font-weight:700; line-height:1.8;">
         <div>Total: ₹ <span id="payTotal">0.00</span></div>
-        <div style="color:#1a7a3e;">Mil gaya: ₹ <span id="payPaid">0.00</span></div>
-        <div style="color:#c62828;">Baki: ₹ <span id="payDue">0.00</span></div>
+        <div style="color:#1a7a3e;">Received: ₹ <span id="payPaid">0.00</span></div>
+        <div style="color:#c62828;">Due: ₹ <span id="payDue">0.00</span></div>
       </div>
     </div>
   </div>
@@ -2643,7 +2643,7 @@
       <div class="qz-field"><label>3. ID Card - Back</label><input type="file" id="qzPhoto3" accept="image/*" onchange="handleQuotPhoto(2, this)"><img id="qzPhotoPv3" alt="" style="display:none; margin-top:8px; max-width:100%; border-radius:8px;"></div>
       <div class="qz-field"><label>4. Work Place Photo</label><input type="file" id="qzPhoto4" accept="image/*" onchange="handleQuotPhoto(3, this)"><img id="qzPhotoPv4" alt="" style="display:none; margin-top:8px; max-width:100%; border-radius:8px;"></div>
     </div>
-    <p style="font-size:12px; color:#666; margin:6px 0 0;">Ye photos quotation PDF ke neeche alag page par is order mein aayengi: Customer → ID Card (Front, Back) → Work Place.</p>
+    <p style="font-size:12px; color:#666; margin:6px 0 0;">These photos appear on a separate page below the quotation PDF in this order: Customer → ID Card (Front, Back) → Work Place.</p>
   </div>
 
   <!-- ============ ITEMS ============ -->
@@ -2779,7 +2779,7 @@
 <div id="dueOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:9998; padding:20px; padding-top:max(20px, env(safe-area-inset-top, 20px)); overflow-y:auto;">
   <div style="max-width:600px; margin:0 auto; background:#fff; border-radius:10px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h2 style="margin:0; color:#1a3e8c; font-size:18px;">📋 Baki Bills</h2>
+      <h2 style="margin:0; color:#1a3e8c; font-size:18px;">📋 Due Bills</h2>
       <button type="button" onclick="closeDueBills()" style="background:#e63946; color:#fff; border:none; border-radius:50%; width:34px; height:34px; font-size:16px; cursor:pointer;">✕</button>
     </div>
     <div id="dueSummary" style="font-weight:800; color:#c62828; margin-bottom:12px;"></div>
@@ -3049,16 +3049,16 @@ function getDiscount(){
 // Stops a bill with more discount or payment than it can take.
 function paymentError(){
   const net = calcTotal();
-  if(net < 0) return 'Discount bill ke total se zyada nahi ho sakta.';
+  if(net < 0) return 'Discount cannot be more than the bill total.';
   const paid = getPaidAmount();
-  if(paid !== null && billBalance(net, paid) < 0) return `Bill ₹${net.toFixed(2)} ka hai, usse zyada payment nahi le sakte.`;
+  if(paid !== null && billBalance(net, paid) < 0) return `The bill is ₹${net.toFixed(2)}. You cannot take more than that.`;
   return '';
 }
 // The received box never holds more than the bill amount.
 function limitPaid(){
   const net = calcTotal();
   if(net > 0 && getPaidAmount() > net){
-    alert(`Bill ₹${net.toFixed(2)} ka hai, usse zyada payment nahi le sakte.`);
+    alert(`The bill is ₹${net.toFixed(2)}. You cannot take more than that.`);
     document.getElementById('paidAmount').value = net;
   }
   updatePaySummary();
@@ -3114,7 +3114,7 @@ function paymentLines(total, payments){
   let left = total;
   return (payments || []).map(x => {
     left = billBalance(left, Number(x.amount));
-    return `${x.at ? x.at + ' — ' : ''}₹${Number(x.amount).toFixed(2)} mila · Baki ₹${left.toFixed(2)}`;
+    return `${x.at ? x.at + ' — ' : ''}₹${Number(x.amount).toFixed(2)} received · Due ₹${left.toFixed(2)}`;
   });
 }
 function setPaidField(paid, payments){
@@ -3127,7 +3127,7 @@ function setPaidField(paid, payments){
 }
 // When a saved bill was changed or paid again later: when it was made, when revised.
 function revisionText(rec){
-  return rec && rec.edited ? `Revised on: ${rec.dateTime}${rec.firstSavedAt ? ' · Bill banaya: ' + rec.firstSavedAt : ''}` : '';
+  return rec && rec.edited ? `Revised on: ${rec.dateTime}${rec.firstSavedAt ? ' · Bill created: ' + rec.firstSavedAt : ''}` : '';
 }
 function fillInvoiceRevision(text){
   const el = document.getElementById('p_revInfo');
@@ -3157,7 +3157,7 @@ function fillInvoicePayment(total, paid, payments){
     left = billBalance(left, Number(x.amount));
     const tr = document.createElement('tr');
     tr.className = 'inv-total-row p_payRow';
-    tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT RECEIVED · ${escPay(x.at)} · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Baki ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
+    tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT RECEIVED · ${escPay(x.at)} · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Due ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
     dueRow.parentNode.insertBefore(tr, dueRow);
   });
   // The single RECEIVED row is only needed when nothing has been paid yet.
@@ -3189,8 +3189,8 @@ function renderDueBills(){
     : dueBills();
   const listEl = document.getElementById('dueList');
   const sum = list.reduce((t, r) => t + billBalance(r.total, r.paid), 0);
-  document.getElementById('dueSummary').textContent = list.length ? `${list.length} bill baki · Kul baki ₹${sum.toFixed(2)}` : '';
-  listEl.innerHTML = list.length ? '' : '<p style="text-align:center; color:#1a7a3e; padding:20px;">Koi bill baki nahi hai ✔</p>';
+  document.getElementById('dueSummary').textContent = list.length ? `${list.length} due bill(s) · Total due ₹${sum.toFixed(2)}` : '';
+  listEl.innerHTML = list.length ? '' : '<p style="text-align:center; color:#1a7a3e; padding:20px;">No due bills ✔</p>';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   list.forEach(rec => {
     const due = billBalance(rec.total, rec.paid);
@@ -3200,17 +3200,17 @@ function renderDueBills(){
       <div style="font-weight:700; color:#1a3e8c;">Bill No. ${esc(rec.billNo)}</div>
       <div style="font-weight:600; font-size:14px; margin-top:2px;">${esc(rec.custName || 'Customer')} ${rec.custMobile ? '(' + esc(rec.custMobile) + ')' : ''}</div>
       <div style="font-size:12px; color:#666;">${esc(revisionText(rec) || rec.dateTime)}</div>
-      <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
+      <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Received ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Due ₹${due.toFixed(2)}</b></div>
       ${paymentLines(rec.total, paymentsOf(rec)).map(t => `<div style="font-size:11px; color:#555;">${t}</div>`).join('')}
-      ${rec.discount ? `<div style="font-size:12px;">Discount diya: ₹${rec.discount.toFixed(2)}</div>` : ''}
-      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Discount dena ho to (₹)</label>
+      ${rec.discount ? `<div style="font-size:12px;">Discount given: ₹${rec.discount.toFixed(2)}</div>` : ''}
+      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Discount, if any (₹)</label>
       <input type="number" data-role="disc" inputmode="decimal" min="0" max="${due}" step="any" placeholder="0" style="width:100%; box-sizing:border-box;">
-      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Abhi kitna mila (₹)</label>
+      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Amount received now (₹)</label>
       <input type="number" data-role="amount" inputmode="decimal" min="0" max="${due}" step="any" value="${due}" style="width:100%; box-sizing:border-box;">
-      <label style="display:block; font-size:12px; font-weight:700; margin:8px 0 4px;">Payment kaise mila</label>
+      <label style="display:block; font-size:12px; font-weight:700; margin:8px 0 4px;">Payment mode</label>
       <select style="width:100%; box-sizing:border-box; padding:8px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select>
       <div style="display:flex; gap:8px; margin-top:8px;">
-        <button type="button" data-role="pay" class="add-row-btn" style="flex:1; margin:0; background:#1a7a3e;">✅ Paisa mil gaya</button>
+        <button type="button" data-role="pay" class="add-row-btn" style="flex:1; margin:0; background:#1a7a3e;">✅ Payment received</button>
       </div>`;
     const amountEl = card.querySelector('[data-role="amount"]');
     const discEl = card.querySelector('[data-role="disc"]');
@@ -3226,14 +3226,9 @@ function receiveDuePayment(billNo, amount, mode, discount = 0){
   const due = billBalance(rec.total, rec.paid);
   const left = billBalance(due, amount + discount);
   if(amount < 0 || discount < 0 || !(amount + discount > 0) || left < 0){
-    alert(`Payment aur discount milakar ₹${due.toFixed(2)} se zyada nahi ho sakta.`);
+    alert(`Payment plus discount cannot be more than ₹${due.toFixed(2)}.`);
     return;
   }
-  const got = `₹${amount.toFixed(2)} mila${discount ? `, ₹${discount.toFixed(2)} discount` : ''}.`;
-  const msg = left > 0
-    ? `${got} Phir bhi ₹${left.toFixed(2)} baki rahega. Save karein?`
-    : `${got} Bill pura ho jayega. Final bill banayein?`;
-  if(!confirm(msg)) return;
   applyDuePayment(rec, amount, mode, discount);
   renderDueBills();
   const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
@@ -3390,7 +3385,7 @@ function handleWorkPhoto(i, input){
     const pv = document.getElementById('workPreview' + i);
     pv.src = p.dataUrl;
     pv.style.display = 'block';
-  }).catch(() => alert('Photo load nahi hui, dobara try karein.'));
+  }).catch(() => alert('Photo did not load, please try again.'));
 }
 
 function clearWorkPhotos(){
@@ -3615,7 +3610,7 @@ function renderDrawerRecents(){
   // Keep each bill's position in the full history: it is what opens the bill.
   let rows = history.map((rec, idx) => ({ rec, idx }));
   rows = drawerDueOnly ? rows.filter(x => isDue(x.rec)) : rows.slice(0, 8);
-  if(!rows.length) el.insertAdjacentHTML('beforeend', '<div class="drawer-recent-empty">Koi bill baki nahi hai ✔</div>');
+  if(!rows.length) el.insertAdjacentHTML('beforeend', '<div class="drawer-recent-empty">No due bills ✔</div>');
   rows.forEach(({ rec, idx }) => {
     const row = document.createElement('div');
     row.className = 'drawer-recent-row';
@@ -3628,7 +3623,7 @@ function renderDrawerRecents(){
     if(time.includes('·')) time = time.split('·').pop().trim();
     const amount = '₹' + Number(rec.total || 0).toFixed(2);
     const status = typeof rec.paid !== 'number' ? ''
-      : `<div style="font-size:11px; font-weight:700; margin-top:3px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:${isDue(rec) ? '#c62828' : '#1a7a3e'};">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span></div>`;
+      : `<div style="font-size:11px; font-weight:700; margin-top:3px;"><span style="color:#1a7a3e;">Received ₹${rec.paid.toFixed(2)}</span> · <span style="color:${isDue(rec) ? '#c62828' : '#1a7a3e'};">Due ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span></div>`;
     const revised = rec.edited ? `<div style="font-size:11px; color:#555; margin-top:3px;">Revised: ${escPay(rec.dateTime)}</div>` : '';
     row.innerHTML = `<div class="drawer-recent-avatar">${initials}</div><div class="drawer-recent-main"><div class="drawer-recent-name">${shortName}</div><div class="drawer-recent-meta">${time || ('Bill ' + (rec.billNo || ''))}</div>${status}${revised}</div><div class="drawer-recent-amount">${amount}</div>`;
     row.onclick = () => {
@@ -4095,9 +4090,9 @@ function renderBillHistory(){
         </div>
         <div style="font-size:12px; color:#555; margin:4px 0;">${escPay(revisionText(rec) || rec.dateTime)}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
-        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentLines(rec.total, paymentsOf(rec)).map(t => `<div style="font-size:11px; color:#555;">${t}</div>`).join('')}` : ''}
+        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Received ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Due ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">DUE</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentLines(rec.total, paymentsOf(rec)).map(t => `<div style="font-size:11px; color:#555;">${t}</div>`).join('')}` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
-        <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Payment / PDF ke liye tap karein · Delete ke liye dabaye rakhein'}</div>
+        <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Tap for payment / PDF · Press and hold to delete'}</div>
       </div>
     `;
 
@@ -4268,7 +4263,7 @@ function restoreBillToForm(idx){
   // A saved bill is never edited again: it only takes the payment still due.
   closeBillHistory();
   if(billBalance(rec.total, rec.paid) > 0) openDueBills(rec.billNo);
-  else if(confirm(`Bill ${rec.billNo} me kuch baki nahi hai, aur saved bill edit nahi hota. PDF dobara download karein?`)) redownloadBill(idx);
+  else if(confirm(`Bill ${rec.billNo} has nothing due, and saved bills cannot be edited. Download the PDF again?`)) redownloadBill(idx);
 }
 
 function redownloadBill(idx){
@@ -4537,7 +4532,7 @@ function buildBillMessage(){
   });
   msg += `${line}\n`;
   msg += `💰 *TOTAL AMOUNT: ₹${total}*\n`;
-  if(window.lastGeneratedDiscount) msg += `🏷️ Discount diya: ₹${window.lastGeneratedDiscount.toFixed(2)}\n`;
+  if(window.lastGeneratedDiscount) msg += `🏷️ Discount given: ₹${window.lastGeneratedDiscount.toFixed(2)}\n`;
   if(typeof window.lastGeneratedPaid === 'number'){
     msg += `✅ *Received: ₹${window.lastGeneratedPaid.toFixed(2)}*\n`;
     msg += `⏳ *Balance Due: ₹${billBalance(window.lastGeneratedTotal || 0, window.lastGeneratedPaid).toFixed(2)}*\n`;
@@ -4619,7 +4614,7 @@ function generateUPIQR(){
   const paid = getPaidAmount();
   const due = billBalance(total, paid);
   if(due <= 0){
-    alert('Is bill ka pura paisa mil chuka hai.');
+    alert('This bill is fully paid.');
     return;
   }
   const billNo = document.getElementById('sno').value || '';
@@ -4800,10 +4795,10 @@ function setAiKeyStatus(msg, cls){
 function openAiChat(){
   document.getElementById('aiChatOverlay').style.display = 'flex';
   if(aiChatHistory.length === 0){
-    addAiMessage('bot', 'Namaste! Main AVROK AC SERVICE ka AI assistant hu. AC ya electrical se juda koi bhi sawal poochein, ya bill/quotation mein item aur sahi price suggest karwane ke liye bolein. Camera icon se photo bhi bhej sakte hain.');
+    addAiMessage('bot', 'Hello! I am the AVROK AC SERVICE AI assistant. Ask any AC or electrical question, or ask me to suggest items and prices for a bill or quotation. You can also send a photo with the camera icon.');
   }
   if(!getAiKey()){
-    addAiMessage('bot', 'Pehle upar right corner ke Settings mein apni Google Gemini API key paste karein, tabhi main jawab de paunga.');
+    addAiMessage('bot', 'First paste your Google Gemini API key in Settings at the top right, then I can answer.');
     openAiSettings();
   } else {
     setTimeout(()=> document.getElementById('aiChatInput')?.focus(), 100);
@@ -4820,7 +4815,7 @@ function openAiSettings(){
   inp.value = getAiKey();
   inp.type = 'password';
   document.getElementById('aiKeyEye').textContent = 'Show';
-  setAiKeyStatus(getAiKey() ? 'API key saved hai.' : 'Abhi koi key saved nahi hai.', getAiKey() ? 'ok' : '');
+  setAiKeyStatus(getAiKey() ? 'API key is saved.' : 'No key saved yet.', getAiKey() ? 'ok' : '');
 }
 function closeAiSettings(){
   document.getElementById('aiSettings')?.classList.remove('open');
@@ -4834,23 +4829,23 @@ function toggleAiKeyVisible(){
 async function pasteAiKey(){
   try {
     const t = (await navigator.clipboard.readText() || '').trim();
-    if(t){ document.getElementById('aiKeyInput').value = t; setAiKeyStatus('Paste ho gaya — ab Save Key dabayein.', ''); }
+    if(t){ document.getElementById('aiKeyInput').value = t; setAiKeyStatus('Pasted — now tap Save Key.', ''); }
   } catch(e){
-    setAiKeyStatus('Clipboard allow nahi hua — box mein long-press karke paste karein.', 'bad');
+    setAiKeyStatus('Clipboard not allowed — long-press the box to paste.', 'bad');
   }
 }
 function saveAiKey(){
   const v = document.getElementById('aiKeyInput').value.trim();
-  if(!v){ setAiKeyStatus('Pehle API key paste karein.', 'bad'); return; }
-  if(/\s/.test(v) || v.length < 20){ setAiKeyStatus('Key mein space hai ya bahut chhoti hai — poori key dobara paste karein.', 'bad'); return; }
-  try { localStorage.setItem(AI_KEY_STORE, v); } catch(e){ setAiKeyStatus('Key save nahi ho payi (browser storage block hai).', 'bad'); return; }
-  setAiKeyStatus('API key save ho gayi.', 'ok');
+  if(!v){ setAiKeyStatus('Paste the API key first.', 'bad'); return; }
+  if(/\s/.test(v) || v.length < 20){ setAiKeyStatus('The key has a space or is too short — paste the full key again.', 'bad'); return; }
+  try { localStorage.setItem(AI_KEY_STORE, v); } catch(e){ setAiKeyStatus('Could not save the key (browser storage is blocked).', 'bad'); return; }
+  setAiKeyStatus('API key saved.', 'ok');
   setTimeout(()=>{ closeAiSettings(); document.getElementById('aiChatInput')?.focus(); }, 600);
 }
 function clearAiKey(){
   try { localStorage.removeItem(AI_KEY_STORE); } catch(e){}
   document.getElementById('aiKeyInput').value = '';
-  setAiKeyStatus('Key hata di gayi.', '');
+  setAiKeyStatus('Key removed.', '');
 }
 
 // Gemini replies mein **bold**, *italic* aur naye lines aate hain — inhe
@@ -4917,10 +4912,10 @@ function cleanTextForSpeech(t){
 // Gemini ki apni TTS awaaz (aapki hi API key se) se jawab bulwate hain.
 async function speakWithGemini(clean, btn, token){
   const apiKey = getAiKey();
-  if(!apiKey) throw new Error('Pehle Settings mein Gemini API key daalein.');
+  if(!apiKey) throw new Error('Add your Gemini API key in Settings first.');
   const text = clean.length > 1800 ? clean.slice(0, 1800) : clean;
   const models = ['gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
-  let data = null, lastMsg = 'Awaaz nahi ban payi.';
+  let data = null, lastMsg = 'Could not create audio.';
   for(const m of models){
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
       method: 'POST',
@@ -4948,7 +4943,7 @@ async function speakWithGemini(clean, btn, token){
   const rate = parseInt((/rate=(\d+)/.exec(data.mimeType || '') || [])[1] || '24000', 10);
   const samples = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
   const AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC) throw new Error('Is phone mein audio play nahi ho sakta.');
+  if(!AC) throw new Error('This phone cannot play audio.');
   if(!aiAudioCtx) aiAudioCtx = new AC();
   if(aiAudioCtx.state === 'suspended') await aiAudioCtx.resume();
   const buf = aiAudioCtx.createBuffer(1, samples.length, rate);
@@ -4978,7 +4973,7 @@ async function speakAiText(text, btn){
   if(synth && typeof SpeechSynthesisUtterance !== 'undefined' && (synth.getVoices() || []).length){
     try {
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = 'hi-IN';
+      u.lang = 'en-IN';
       const v = synth.getVoices().find(x => /^hi[-_]IN/i.test(x.lang)) || synth.getVoices().find(x => /^en[-_]IN/i.test(x.lang));
       if(v) u.voice = v;
       const done = () => { if(aiSpeakingBtn === btn){ resetSpeakBtn(btn); aiSpeakingBtn = null; } };
@@ -4996,7 +4991,7 @@ async function speakAiText(text, btn){
   } catch(e){
     if(token === aiSpeakToken){
       resetSpeakBtn(btn); aiSpeakingBtn = null;
-      alert('Awaaz nahi chal payi: ' + (e.message || e));
+      alert('Could not play audio: ' + (e.message || e));
     }
   }
 }
@@ -5112,7 +5107,7 @@ electrical/AC component, carefully look at it and:
 - Explain, step by step, how to fix it or how to wire it correctly.
 - Always prioritize safety, especially for electrical connections.
 Answer in the same language as the user.
-If the user uses Hindi/Hinglish, answer in simple Hindi/Hinglish.
+Always answer in simple English.
 Give practical technical explanations. The RESPONSE STYLE instruction at the very end controls how long or short the answer should be, and overrides any general instruction about detail.
 Do not invent actual customer, bill, stock,
 quotation or app data that has not been provided.
@@ -5123,7 +5118,7 @@ Never instruct the user to work on live electrical wiring.
 function planFor(rawMessage, hasImage) {
   // Bill context ke saath aaya ho toh sirf asli sawal nikalo
   let q = String(rawMessage || "");
-  const marker = "User ka sawal:";
+  const marker = "User question:";
   const idx = q.lastIndexOf(marker);
   if (idx !== -1) q = q.slice(idx + marker.length);
   q = q.trim().toLowerCase();
@@ -5169,7 +5164,7 @@ async function streamAiReply(payload, loadingId){
   const apiKey = getAiKey();
   if(!apiKey){
     openAiSettings();
-    throw new Error('Gemini API key set nahi hai. Settings mein key paste karein.');
+    throw new Error('Gemini API key is not set. Paste it in Settings.');
   }
   const { message, messages = [], model = 'gemini-3.5-flash', image } = payload;
 
@@ -5222,7 +5217,7 @@ async function streamAiReply(payload, loadingId){
       return { ok: true, reader, first };
     } catch(err){
       clearTimeout(timer);
-      return { ok: false, status: 504, message: err && err.name === 'AbortError' ? 'Model ne time par jawab shuru nahi kiya.' : 'Gemini se connect nahi ho paya. Internet check karein.' };
+      return { ok: false, status: 504, message: err && err.name === 'AbortError' ? 'The model did not respond in time.' : 'Could not connect to Gemini. Check your internet.' };
     }
   };
 
@@ -5240,7 +5235,7 @@ async function streamAiReply(payload, loadingId){
   }
   if(!chosen){
     if(lastErr.status === 400 || lastErr.status === 401 || lastErr.status === 403){
-      throw new Error('API key galat ya band hai: ' + lastErr.message + ' (Settings mein sahi key daalein)');
+      throw new Error('API key is wrong or disabled: ' + lastErr.message + ' (enter a correct key in Settings)');
     }
     throw new Error(lastErr.message);
   }
@@ -5286,7 +5281,7 @@ async function streamAiReply(payload, loadingId){
   buffer += decoder.decode();
   buffer = buffer.replace(/\r\n/g, '\n');
   if(buffer.trim()) handleEvent(buffer);
-  if(!full) full = 'AI ne koi response nahi diya.' + (lastInfo ? ' (' + lastInfo + ')' : '');
+  if(!full) full = 'The AI gave no response.' + (lastInfo ? ' (' + lastInfo + ')' : '');
   render(false);
   attachSpeakBtn(div, full);
   return full;
@@ -5298,7 +5293,7 @@ function handleAiImageSelected(event){
   event.target.value = ''; // taaki wahi photo dobara select ho sake
   if(!file) return;
   if(!file.type || !file.type.startsWith('image/')){
-    addAiMessage('bot', 'Sirf image file select karein.');
+    addAiMessage('bot', 'Select image files only.');
     return;
   }
   const reader = new FileReader();
@@ -5327,7 +5322,7 @@ function handleAiImageSelected(event){
       showAiImagePreview(compressedDataUrl);
     };
     img.onerror = function(){
-      addAiMessage('bot', 'Photo load nahi ho payi, dobara try karein.');
+      addAiMessage('bot', 'Photo could not load, please try again.');
     };
     img.src = rawDataUrl;
   };
@@ -5339,7 +5334,7 @@ function showAiImagePreview(dataUrl){
   if(!wrap) return;
   wrap.innerHTML = `
     <img src="${dataUrl}" style="width:44px; height:44px; object-fit:cover; border-radius:8px; border:1px solid #ddd;">
-    <span style="font-size:12px; color:#555; flex:1;">Photo attach ho gayi — sawal likhein ya seedha bhej dein</span>
+    <span style="font-size:12px; color:#555; flex:1;">Photo attached — type a question or just send</span>
     <button onclick="clearAiImage()" aria-label="Photo hataayein" style="background:#e63946; color:#fff; border:none; border-radius:6px; width:24px; height:24px; cursor:pointer; flex-shrink:0;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
   `;
   wrap.style.display = 'flex';
@@ -5387,13 +5382,13 @@ async function sendAiMessage(){
   input.value = '';
 
   // User ne kuch text nahi likha, sirf photo bheji hai — AI ko default sawal do.
-  const userVisibleText = text || (image ? 'Yeh photo dekho aur batao isme kya problem hai.' : '');
+  const userVisibleText = text || (image ? 'Look at this photo and tell me what the problem is.' : '');
   addAiMessage('user', userVisibleText, null, image ? image.dataUrl : null);
   aiChatHistory.push({ role: 'user', text: userVisibleText });
   clearAiImage();
 
   const loadingId = 'ai-loading-' + Date.now();
-  addAiMessage('bot', 'Soch raha hu...', loadingId).classList.add('loading');
+  addAiMessage('bot', 'Thinking...', loadingId).classList.add('loading');
 
   const model = 'gemini-3.5-flash';
   const useContext = document.getElementById('aiUseContext').checked;
@@ -5406,7 +5401,7 @@ async function sendAiMessage(){
   // history mein sirf pehle wale messages bhejo (current wala dobara nahi,
   // warna backend usse do baar jod dega).
   const messageForApi = contextText
-    ? `(Current bill/quotation ka context:\n${contextText})\n\nUser ka sawal: ${userVisibleText}`
+    ? `(Current bill/quotation context:\n${contextText})\n\nUser question: ${userVisibleText}`
     : userVisibleText;
   const priorHistory = aiChatHistory.slice(0, -1).slice(-12);
 
@@ -5420,7 +5415,7 @@ async function sendAiMessage(){
     aiChatHistory.push({ role: 'assistant', text: replyText });
   } catch(e){
     document.getElementById(loadingId)?.remove();
-    addAiMessage('bot', 'Error: ' + (e.message || 'AI tak pahuch nahi paye. Internet aur API key check karein.'));
+    addAiMessage('bot', 'Error: ' + (e.message || 'Could not reach the AI. Check your internet and API key.'));
   }
 }
 
@@ -5712,7 +5707,7 @@ function handleQuotPhoto(i, input){
     const pv = document.getElementById('qzPhotoPv' + (i+1));
     pv.src = p.dataUrl;
     pv.style.display = 'block';
-  }).catch(() => alert('Photo load nahi hui, dobara try karein.'));
+  }).catch(() => alert('Photo did not load, please try again.'));
 }
 
 function clearQuotPhotos(){
@@ -6082,20 +6077,6 @@ function quotBuildWhatsAppMessage(){
     }
   });
 
-  // ---------- Hindi block ----------
-  const hindiLines = [];
-  hindiLines.push(`नमस्ते ${custName},`);
-  hindiLines.push(`AVROK AC SERVICE में आपका स्वागत है।`);
-  hindiLines.push('');
-  items.forEach((it, i)=>{
-    hindiLines.push(`${i+1}. ${it.name} - ${it.amount}`);
-  });
-  hindiLines.push('');
-  hindiLines.push(`Total Amount: ${total}`);
-  hindiLines.push('');
-  hindiLines.push(`AVROK AC SERVICE से Service लेने के लिए धन्यवाद।`);
-  hindiLines.push(`आपका दिन शुभ हो।`);
-
   // ---------- English block ----------
   const englishLines = [];
   englishLines.push(`Hello ${custName},`);
@@ -6110,8 +6091,7 @@ function quotBuildWhatsAppMessage(){
   englishLines.push(`Thank you for taking service from AVROK AC SERVICE.`);
   englishLines.push(`Have a nice day.`);
 
-  // Hindi block, then 2 blank lines, then English block
-  return hindiLines.join('\n') + '\n\n\n' + englishLines.join('\n');
+  return englishLines.join('\n');
 }
 
 function quotShareWhatsApp(){
@@ -6313,7 +6293,7 @@ function openQuotationHistory(){
     quotRenderHistoryOverlay();
   }catch(e){
     console.error('Quotation history render failed:', e);
-    document.getElementById('quotHistoryList').innerHTML = '<p style="text-align:center; color:#e63946; padding:20px;">History load nahi hui. Page refresh karke dobara try karein.</p>';
+    document.getElementById('quotHistoryList').innerHTML = '<p style="text-align:center; color:#e63946; padding:20px;">History did not load. Refresh the page and try again.</p>';
   }
 }
 function openQuotationHistoryFromMenu(){
@@ -6352,9 +6332,9 @@ function quotLoadForm(d){
 // Builds the quotation PDF again from a saved history entry, without changing what is on the form.
 function quotHistoryPdf(qNo){
   const rec = (quotGetHistory() || []).find(r => r.qNo === qNo);
-  if(!rec){ alert('Quotation record nahi mila.'); return; }
+  if(!rec){ alert('Quotation record not found.'); return; }
   if(!rec.items || !rec.items.length){
-    alert('Is purani entry mein items save nahi hain. Naya quotation banakar save karein, phir PDF history se ban jayega.');
+    alert('This old entry has no saved items. Create and save a new quotation to get its PDF from history.');
     return;
   }
   const snap = {
@@ -6481,8 +6461,8 @@ async function ordersLoad(silent){
     ordersCache = []; ordUpdateBadge();
     const cu = window.currentFirebaseUser;
     const diag = cu
-      ? '<br><small>Abhi login: <b>' + ordEsc(cu.email || '(no email)') + '</b> • email verified: <b>' + (cu.emailVerified ? 'yes' : 'NO') + '</b></small>'
-      : '<br><small>Abhi koi account login nahi hai.</small>';
+      ? '<br><small>Logged in: <b>' + ordEsc(cu.email || '(no email)') + '</b> • email verified: <b>' + (cu.emailVerified ? 'yes' : 'NO') + '</b></small>'
+      : '<br><small>No account is logged in.</small>';
     ordShowLocked('Service orders can only be seen by the Avrok owner account.<br><b>' + ordEsc(window.ORDERS_ADMIN_EMAIL || 'avrok.ac.services.01@gmail.com') + '</b>' + diag + '<br><button type="button" onclick="ordersLoad()">Try again</button> ' + (cu && !cu.emailVerified ? '<button type="button" onclick="window.sendOwnerVerification()">Verify email</button> ' : '') + '<button type="button" onclick="window.signInWithGoogle && window.signInWithGoogle()">Sign in with Google</button>');
     return;
   }
@@ -6493,7 +6473,7 @@ async function ordersLoad(silent){
   try{
     ordersCache = await window.fetchServiceOrders();
     if(!ordIsEmp()){
-      try{ await window.numberServiceOrders(ordersCache); }catch(e){ console.warn('Booking number nahi laga:', e); }
+      try{ await window.numberServiceOrders(ordersCache); }catch(e){ console.warn('Booking number not set:', e); }
       if(!ordEmployees || !silent){ try{ ordEmployees = await window.listOrderEmployees(); }catch(e){ console.warn(e); } }
       if(ordShowHistory) await ordersLoadHistory();
     }
@@ -6509,7 +6489,7 @@ async function ordersLoad(silent){
       : 'Could not load orders. Check your internet connection.<br><button type="button" onclick="ordersLoad()">Try again</button>');
   }
 }
-const ORD_LABEL = { new: 'NEW', assigned: 'DIYA GAYA', completed: 'APPROVE BAAKI', done: 'DONE' };
+const ORD_LABEL = { new: 'NEW', assigned: 'ASSIGNED', completed: 'AWAITING APPROVAL', done: 'DONE' };
 function ordersRender(){
   const list = document.getElementById('ordersList'), cnt = document.getElementById('ordersCount');
   if(!list) return;
@@ -6520,7 +6500,7 @@ function ordersRender(){
   if(cnt) cnt.textContent = !total ? '' : total + ' order' + (total > 1 ? 's' : '') + (emp ? ' • ' + count('assigned') + ' karne baaki' : ' • ' + count('new') + ' new • ' + count('completed') + ' approve baaki');
   ordUpdateBadge();
   const top = emp ? '' : ordersHistoryHtml();
-  if(!total){ list.innerHTML = top + '<div class="ord-empty">' + (emp ? 'Abhi aapko koi service nahi di gayi.<br>Manager transfer karega to yahan dikhegi.' : 'No service orders yet.<br>Orders sent from avrok-acs.kesug.com will appear here.') + '</div>'; return; }
+  if(!total){ list.innerHTML = top + '<div class="ord-empty">' + (emp ? 'No service assigned to you yet.<br>It appears here when the manager transfers one.' : 'No service orders yet.<br>Orders sent from avrok-acs.kesug.com will appear here.') + '</div>'; return; }
   list.innerHTML = top + ordersCache.map(o => {
     const st = ORD_LABEL[o.status] ? o.status : 'new';
     const id = ordEsc(o.id);
@@ -6531,33 +6511,33 @@ function ordersRender(){
       + (ph ? '<a class="wa" href="https://wa.me/' + ph + '" target="_blank" rel="noopener">WhatsApp</a><a href="tel:+' + ph + '">Call</a>' : '');
     let transfer = '';
     if(emp){
-      if(st === 'assigned') acts += btn('ordersComplete', 'Service complete ho gayi', 'ok');
-      if(st === 'completed') transfer = '<div class="ord-note">Manager ke approve ka intezaar hai.</div>';
+      if(st === 'assigned') acts += btn('ordersComplete', 'Service completed', 'ok');
+      if(st === 'completed') transfer = '<div class="ord-note">Waiting for manager approval.</div>';
     } else {
-      if(st === 'completed') acts += btn('ordersApprove', 'Approve karein', 'ok');
+      if(st === 'completed') acts += btn('ordersApprove', 'Approve', 'ok');
       else acts += btn('ordersToggleDone', st === 'done' ? 'Mark as new' : 'Mark as done');
-      if(st === 'completed') acts += btn('ordersToggleDone', 'Wapas new karein');
+      if(st === 'completed') acts += btn('ordersToggleDone', 'Mark as new again');
       acts += btn('ordersDelete', 'Delete', 'del');
       if(st !== 'done'){
         const people = ordEmployees || [];
         transfer = people.length
-          ? '<div class="ord-transfer"><select aria-label="Employee chunein" onchange="ordersPick(\'' + id + '\', this.value)"><option value="">Employee chunein</option>' +
+          ? '<div class="ord-transfer"><select aria-label="Choose employee" onchange="ordersPick(\'' + id + '\', this.value)"><option value="">Choose employee</option>' +
             people.map(p => '<option value="' + ordEsc(p.uid) + '"' + (ordPick[o.id] === p.uid ? ' selected' : '') + '>' + ordEsc(p.name) + ' (' + ordEsc(p.empId) + ')</option>').join('') +
-            '</select>' + btn('ordersAssign', o.assignedTo ? 'Dobara transfer' : 'Transfer karein', 'ok') + '</div>'
-          : '<div class="ord-note">Transfer ke liye pehle Manage Employees mein employee add karein.</div>';
+            '</select>' + btn('ordersAssign', o.assignedTo ? 'Transfer again' : 'Transfer', 'ok') + '</div>'
+          : '<div class="ord-note">Add an employee in Manage Employees before transferring.</div>';
       }
     }
     const row = (k, v) => '<div class="ord-row"><b>' + k + '</b><span>' + v + '</span></div>';
     return '<div class="ord-card' + (st === 'done' ? '' : ' is-new') + (openIds.has(o.id) ? ' open' : '') + '" data-id="' + id + '">'
       + '<div class="ord-head" onclick="this.parentNode.classList.toggle(\'open\')"><div class="ord-main">' + (o.orderNo ? '<div class="ord-no">' + ordEsc(o.orderNo) + '</div>' : '') + '<div class="ord-name">' + ordEsc(o.name || 'Customer') + '</div><div class="ord-meta">' + ordEsc(o.service || '-') + ' • ' + ordEsc(ordFmt(o.createdAt)) + '</div>'
-      + (!emp && o.assignedName ? '<div class="ord-meta">Diya: <b>' + ordEsc(o.assignedName) + '</b></div>' : '') + '</div><span class="ord-pill ' + st + '">' + (emp && st === 'assigned' ? 'KARNA HAI' : ORD_LABEL[st]) + '</span></div>'
+      + (!emp && o.assignedName ? '<div class="ord-meta">Assigned to: <b>' + ordEsc(o.assignedName) + '</b></div>' : '') + '</div><span class="ord-pill ' + st + '">' + (emp && st === 'assigned' ? 'TO DO' : ORD_LABEL[st]) + '</span></div>'
       + '<div class="ord-det">'
       + (o.orderNo ? row('Booking No.', ordEsc(o.orderNo)) : '')
       + row('Name', ordEsc(o.name || '-'))
       + row('Mobile', ordEsc(o.phone || 'Not given'))
       + row('Service', ordEsc(o.service || '-'))
       + row('Work details', ordEsc(o.message || '-'))
-      + row('Location', mapUrl ? '<a href="' + ordEsc(mapUrl) + '" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 1.500a8 8 0 018 8c0 5.500-8 13-8 13s-8-7.500-8-13a8 8 0 018-8z" fill="#e53935"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg> Google Map mein dekhein</a>' : 'Customer ne location nahi di')
+      + row('Location', mapUrl ? '<a href="' + ordEsc(mapUrl) + '" target="_blank" rel="noopener"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 1.500a8 8 0 018 8c0 5.500-8 13-8 13s-8-7.500-8-13a8 8 0 018-8z" fill="#e53935"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg> View on Google Map</a>' : 'Customer did not share location')
       + row('Received', ordEsc(ordFmt(o.createdAt)))
       + row('From', ordEsc(o.source || '-'))
       + (o.assignedName ? row('Employee', ordEsc(o.assignedName) + ' • ' + ordEsc(ordFmt(o.assignedAt))) : '')
@@ -6569,29 +6549,29 @@ function ordersRender(){
 }
 // ---- Service record: kis employee ko kaunsi service di (sirf manager) ----
 function ordersHistoryHtml(){
-  const head = '<button type="button" class="ord-histbtn" onclick="ordersToggleHistory()">Service Record: kis ko kya diya ' + (ordShowHistory ? '(band karein)' : '') + '</button>';
+  const head = '<button type="button" class="ord-histbtn" onclick="ordersToggleHistory()">Service Record: who got what ' + (ordShowHistory ? '(close)' : '') + '</button>';
   if(!ordShowHistory) return head;
-  if(!ordHistory) return head + '<div class="ord-hist">Load ho raha hai...</div>';
+  if(!ordHistory) return head + '<div class="ord-hist">Loading...</div>';
   if(typeof ordHistory === 'string') return head + '<div class="ord-hist">' + ordHistory + '</div>';
-  if(!ordHistory.length) return head + '<div class="ord-hist">Abhi kisi ko koi service transfer nahi ki gayi.</div>';
+  if(!ordHistory.length) return head + '<div class="ord-hist">No service has been transferred yet.</div>';
   const byEmp = {};
   ordHistory.forEach(h => { (byEmp[h.empUid] = byEmp[h.empUid] || []).push(h); });
-  const names = { done: 'Approved', transferred: 'Doosre ko transfer', wapas: 'Wapas le liya', deleted: 'Order delete' };
+  const names = { done: 'Approved', transferred: 'Transferred to another', wapas: 'Taken back', deleted: 'Order deleted' };
   return head + '<div class="ord-hist">' + Object.values(byEmp).map(items => {
     const done = items.filter(h => h.status === 'done').length;
     return '<details><summary><b>' + ordEsc(items[0].empName) + '</b> (' + ordEsc(items[0].empId) + ')<br>' + items.length + ' service di • ' + done + ' approved</summary>' + items.map(h => {
       // chal rahi service ki taaza haalat order se lo
       const o = ordersCache.find(x => x.id === h.orderId && x.assignedAt === h.assignedAt);
-      const state = names[h.status] || (o && o.status === 'completed' ? 'Complete, approve baaki' : 'Chal rahi hai');
+      const state = names[h.status] || (o && o.status === 'completed' ? 'Completed, awaiting approval' : 'In progress');
       const doneAt = h.completedAt || (o && o.completedAt);
-      return '<div>' + (h.orderNo ? ordEsc(h.orderNo) + '<br>' : '') + '<b>' + ordEsc(h.service) + '</b> • ' + ordEsc(h.customer) + (h.phone ? ' • ' + ordEsc(h.phone) : '') + '<br>Diya: ' + ordEsc(ordFmt(h.assignedAt))
+      return '<div>' + (h.orderNo ? ordEsc(h.orderNo) + '<br>' : '') + '<b>' + ordEsc(h.service) + '</b> • ' + ordEsc(h.customer) + (h.phone ? ' • ' + ordEsc(h.phone) : '') + '<br>Assigned: ' + ordEsc(ordFmt(h.assignedAt))
         + (doneAt ? '<br>Complete: ' + ordEsc(ordFmt(doneAt)) : '') + '<br>Status: ' + ordEsc(state) + '</div>';
     }).join('') + '</details>';
   }).join('') + '</div>';
 }
 async function ordersLoadHistory(){
   try{ ordHistory = await window.fetchOrderHistory(); }
-  catch(e){ console.warn(e); ordHistory = 'Record nahi aaya. Firebase rules publish karein ya internet check karein.'; }
+  catch(e){ console.warn(e); ordHistory = 'Could not load the record. Publish the Firebase rules or check your internet.'; }
 }
 async function ordersToggleHistory(){
   ordShowHistory = !ordShowHistory; ordHistory = null; ordersRender();
@@ -6599,24 +6579,24 @@ async function ordersToggleHistory(){
 }
 async function ordersAct(work, fail){
   try{ await work(); await ordersLoad(true); }
-  catch(e){ console.warn(e); alert(/permission/i.test(String(e && (e.code || e.message))) ? 'Firebase rules naye wale publish karein, phir dobara try karein.' : fail); }
+  catch(e){ console.warn(e); alert(/permission/i.test(String(e && (e.code || e.message))) ? 'Publish the new Firebase rules, then try again.' : fail); }
 }
 function ordersPick(id, uid){ ordPick[id] = uid; }
 async function ordersAssign(id){
   const o = ordersCache.find(x => x.id === id); if(!o) return;
   const p = (ordEmployees || []).find(x => x.uid === ordPick[id]);
-  if(!p){ alert('Pehle employee chunein.'); return; }
-  if(!confirm((o.service || 'Service') + ' (' + (o.name || 'Customer') + ') ' + p.name + ' ko transfer karein?')) return;
+  if(!p){ alert('Choose an employee first.'); return; }
+  if(!confirm((o.service || 'Service') + ' (' + (o.name || 'Customer') + ') ' + p.name + ': transfer to this employee?')) return;
   delete ordPick[id];
-  await ordersAct(() => window.assignServiceOrder(o, p), 'Transfer nahi hua. Internet check karein.');
+  await ordersAct(() => window.assignServiceOrder(o, p), 'Transfer failed. Check your internet.');
 }
 async function ordersComplete(id){
-  if(!confirm('Kya service poori ho gayi? Manager ko approve ke liye jayegi.')) return;
-  await ordersAct(() => window.completeServiceOrder(id), 'Save nahi hua. Internet check karein.');
+  if(!confirm('Is the service complete? It will go to the manager for approval.')) return;
+  await ordersAct(() => window.completeServiceOrder(id), 'Save failed. Check your internet.');
 }
 async function ordersApprove(id){
   const o = ordersCache.find(x => x.id === id); if(!o) return;
-  await ordersAct(() => window.setServiceOrderStatus(o, 'done'), 'Approve nahi hua. Internet check karein.');
+  await ordersAct(() => window.setServiceOrderStatus(o, 'done'), 'Approval failed. Check your internet.');
 }
 async function ordersToggleDone(id){
   const o = ordersCache.find(x => x.id === id); if(!o) return;
@@ -6702,9 +6682,9 @@ window.refreshDocumentNumbers = function(){
       </div>
       <div class="ai-settings-body">
         <h3>Google Gemini API Key</h3>
-        <p>Apni Gemini API key yahan paste karein. Key sirf is phone/browser mein save hoti hai aur seedha Google Gemini ko bheji jaati hai. Free key yahan se banayein: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p>
+        <p>Paste your Gemini API key here. It is saved only on this phone/browser and sent directly to Google Gemini. Create a free key here: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p>
         <div class="ai-key-row">
-          <input type="password" id="aiKeyInput" placeholder="Gemini API key paste karein" autocomplete="off" autocapitalize="off" spellcheck="false">
+          <input type="password" id="aiKeyInput" placeholder="Paste Gemini API key" autocomplete="off" autocapitalize="off" spellcheck="false">
           <button type="button" onclick="toggleAiKeyVisible()" id="aiKeyEye">Show</button>
           <button type="button" onclick="pasteAiKey()">Paste</button>
         </div>
@@ -6716,14 +6696,14 @@ window.refreshDocumentNumbers = function(){
       </div>
     </div>
     <div class="ai-chat-controls">
-      <label class="ai-context-toggle"><input type="checkbox" id="aiUseContext" checked> Is bill ka data AI ko do</label>
+      <label class="ai-context-toggle"><input type="checkbox" id="aiUseContext" checked> Share this bill's data with the AI</label>
     </div>
     <div id="aiChatMessages" class="ai-chat-messages"></div>
     <div id="aiImagePreviewWrap" style="display:none; padding:8px 12px; align-items:center; gap:8px; border-top:1px solid #eee; background:#fafafa;"></div>
     <input type="file" id="aiImageInput" accept="image/*" style="display:none" onchange="handleAiImageSelected(event)">
     <div class="ai-chat-inputrow">
-      <button class="ai-camera-btn" onclick="document.getElementById('aiImageInput').click()" aria-label="Photo bhejein" title="Photo khichein ya chunein" style="background:none;border:none;font-size:22px;cursor:pointer;padding:0 6px;flex-shrink:0;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="6.5" width="20" height="14" rx="3" fill="#37474f"/><rect x="7.5" y="3.5" width="9" height="4" rx="1.5" fill="#546e7a"/><circle cx="12" cy="13.5" r="5" fill="#eceff1"/><circle cx="12" cy="13.5" r="3.4" fill="#1e88e5"/><circle cx="10.8" cy="12.3" r="1" fill="#bbdefb"/><circle cx="18.8" cy="9.5" r="1" fill="#ffca28"/></svg></button>
-      <input type="text" id="aiChatInput" placeholder="AC ya electrical sawal poochein..." onkeydown="if(event.key==='Enter'){sendAiMessage();}">
+      <button class="ai-camera-btn" onclick="document.getElementById('aiImageInput').click()" aria-label="Send photo" title="Take or choose a photo" style="background:none;border:none;font-size:22px;cursor:pointer;padding:0 6px;flex-shrink:0;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="6.5" width="20" height="14" rx="3" fill="#37474f"/><rect x="7.5" y="3.5" width="9" height="4" rx="1.5" fill="#546e7a"/><circle cx="12" cy="13.5" r="5" fill="#eceff1"/><circle cx="12" cy="13.5" r="3.4" fill="#1e88e5"/><circle cx="10.8" cy="12.3" r="1" fill="#bbdefb"/><circle cx="18.8" cy="9.5" r="1" fill="#ffca28"/></svg></button>
+      <input type="text" id="aiChatInput" placeholder="Ask an AC or electrical question..." onkeydown="if(event.key==='Enter'){sendAiMessage();}">
       <button class="ai-send-btn" onclick="sendAiMessage()" aria-label="Send"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l19 9-19 9 3-9z" fill="currentColor"/></svg></button>
     </div>
     <div class="ai-disclaimer"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 2L23 21.500H1z" fill="#ffb300"/><path d="M12 9v5.500M12 18v.100" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> AI can make mistakes. Please verify important information, and follow proper safety practices before doing any electrical or AC work.</div>

@@ -4,7 +4,7 @@
 function planFor(rawMessage, hasImage) {
   // Bill context ke saath aaya ho toh sirf asli sawal nikalo
   let q = String(rawMessage || "");
-  const marker = "User ka sawal:";
+  const marker = "User question:";
   const idx = q.lastIndexOf(marker);
   if (idx !== -1) q = q.slice(idx + marker.length);
   q = q.trim().toLowerCase();
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({
-        error: "GEMINI_API_KEY Vercel mein configured nahi hai."
+        error: "GEMINI_API_KEY is not configured in Vercel."
       });
     }
     const {
@@ -66,7 +66,7 @@ export default async function handler(req, res) {
     } = req.body || {};
     if (!message && !image) {
       return res.status(400).json({
-        error: "Message ya photo required hai."
+        error: "A message or photo is required."
       });
     }
     const systemInstruction = `
@@ -142,7 +142,7 @@ electrical/AC component, carefully look at it and:
 - Explain, step by step, how to fix it or how to wire it correctly.
 - Always prioritize safety, especially for electrical connections.
 Answer in the same language as the user.
-If the user uses Hindi/Hinglish, answer in simple Hindi/Hinglish.
+Always answer in simple English.
 Give practical technical explanations. The RESPONSE STYLE instruction at the very end controls how long or short the answer should be, and overrides any general instruction about detail.
 Do not invent actual customer, bill, stock,
 quotation or app data that has not been provided.
@@ -266,8 +266,8 @@ Never instruct the user to work on live electrical wiring.
           status: 504,
           message:
             err && err.name === "AbortError"
-              ? "Model ne time par jawab shuru nahi kiya."
-              : "Gemini se connect nahi ho paya."
+              ? "The model did not respond in time."
+              : "Could not connect to Gemini."
         };
       }
     };
@@ -371,7 +371,7 @@ Never instruct the user to work on live electrical wiring.
 
     if (!sentAnything) {
       res.write(
-        "AI ne koi response nahi diya." + (lastInfo ? " (" + lastInfo + ")" : "")
+        "The AI gave no response." + (lastInfo ? " (" + lastInfo + ")" : "")
       );
     }
     return res.end();
