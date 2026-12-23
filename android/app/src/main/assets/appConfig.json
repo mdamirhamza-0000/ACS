@@ -293,7 +293,7 @@
         "backgroundColor": "#190909",
         "backgroundColorDark": "#2f1713",
         "showSplash": true,
-        "animated": true,
+        "animated": false,
         "animationLoop": "once",
         "launchImages": {
           "mdpi": "https://gonativeio.s3.amazonaws.com/app_files/lplznqa/1789586001978_g8ndc4ddyg2eg_180x180.png",
