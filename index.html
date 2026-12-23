@@ -3959,6 +3959,17 @@ function redownloadBill(idx){
 // in which case a proper native/Capacitor rebuild is the only real fix.
 
 function downloadPDF(pdf, filename, openFile = true){
+  // AVROK Android app: hand the PDF to the app with a plain "application/pdf"
+  // type, which is what makes it open straight after saving. (jsPDF's data URI
+  // carries an extra ";filename=..." in its type, so the app did not open it.)
+  try {
+    if (openFile && window.AvrokNative && window.AvrokNative.saveFile){
+      window.AvrokNative.saveFile(pdf.output('datauristring').split(',')[1], filename, 'application/pdf');
+      return;
+    }
+  } catch(e){
+    console.warn('App PDF save failed, falling back:', e);
+  }
   // Prefer Median's own native download bridge when running inside the
   // Median-wrapped app. Unlike a plain <a download> click (which the
   // webview just treats as a raw data: navigation, with no native
