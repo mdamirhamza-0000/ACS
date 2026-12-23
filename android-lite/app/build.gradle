@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'co.avrok.acs.lite'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'co.avrok.acs'   // same id and key, so it installs over the old app and Google login keeps working
+        minSdk 29
+        targetSdk 36
+        versionCode 20
+        versionName '2.0'
+    }
+    signingConfigs {
+        debug {
+            storeFile file('../../android/keystore/avrok-debug.keystore')
+            storePassword 'avrokdebug'
+            keyAlias 'avrokdebug'
+            keyPassword 'avrokdebug'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }

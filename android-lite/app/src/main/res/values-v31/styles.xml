@@ -1,0 +1,10 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#020c0d</item>
+        <item name="android:statusBarColor">#020c0d</item>
+        <item name="android:navigationBarColor">#020c0d</item>
+        <!-- plain dark start screen: no icon before the in-app opening -->
+        <item name="android:windowSplashScreenBackground">#020c0d</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>
