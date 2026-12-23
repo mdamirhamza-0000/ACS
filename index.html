@@ -2772,6 +2772,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     <tr class="inv-total-row" id="p_paidRow" style="display:none;"><td colspan="4" style="text-align:right;">RECEIVED</td><td class="num" id="p_paid"></td></tr>
     <tr class="inv-total-row" id="p_dueRow" style="display:none;"><td colspan="4" style="text-align:right;">BALANCE DUE</td><td class="num" id="p_due"></td></tr>
   </table>
+  <div id="p_revInfo" style="display:none; margin-top:8px; font-size:13px; font-weight:800;"></div>
   <div id="p_payInfo" style="display:none; margin-top:8px; font-size:13px; font-weight:600; line-height:1.7;"></div>
 
   <div class="inv-footer">
@@ -2937,6 +2938,15 @@ function setPaidField(paid, payments){
   document.getElementById('payBox').style.display = has ? 'block' : 'none';
   updatePaySummary();
 }
+// When a saved bill was changed or paid again later: when it was made, when revised.
+function revisionText(rec){
+  return rec && rec.edited ? `Revised on: ${rec.dateTime}${rec.firstSavedAt ? ' · Bill banaya: ' + rec.firstSavedAt : ''}` : '';
+}
+function fillInvoiceRevision(text){
+  const el = document.getElementById('p_revInfo');
+  el.style.display = text ? 'block' : 'none';
+  el.textContent = text;
+}
 function fillInvoicePayment(total, paid, payments){
   const has = typeof paid === 'number';
   const info = document.getElementById('p_payInfo');
@@ -2979,7 +2989,7 @@ function renderDueBills(){
     card.innerHTML = `
       <div style="font-weight:700; color:#1a3e8c;">Bill No. ${esc(rec.billNo)}</div>
       <div style="font-weight:600; font-size:14px; margin-top:2px;">${esc(rec.custName || 'Customer')} ${rec.custMobile ? '(' + esc(rec.custMobile) + ')' : ''}</div>
-      <div style="font-size:12px; color:#666;">${esc(rec.dateTime)}</div>
+      <div style="font-size:12px; color:#666;">${esc(revisionText(rec) || rec.dateTime)}</div>
       <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
       ${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}
       <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Abhi kitna mila (₹)</label>
@@ -3268,6 +3278,7 @@ function generateBill(openFile = true){
   const previous = (getBillHistory() || []).find(r => String(r.billNo || '') === String(currentSno || ''));
   const payments = nextPayments(previous, paid, document.getElementById('payMode').value, `${nowParts.date}, ${nowParts.time}`);
   fillInvoicePayment(total, paid, payments);
+  fillInvoiceRevision(previous ? revisionText({ edited: true, dateTime: `${nowParts.date}, ${nowParts.time}`, firstSavedAt: previous.firstSavedAt || previous.dateTime }) : '');
 
   // Apply the captured Receiver Signature (if any) into the invoice template
   const recvImg = document.getElementById('p_receiverSign');
@@ -3343,6 +3354,7 @@ function openDrawer(){
   document.getElementById('drawerPanel').classList.add('open');
 }
 
+let drawerDueOnly = false;
 function renderDrawerRecents(){
   const el = document.getElementById('drawerRecentsList');
   if(!el) return;
@@ -3352,7 +3364,25 @@ function renderDrawerRecents(){
     return;
   }
   el.innerHTML = '';
-  history.slice(0, 8).forEach((rec, idx) => {
+  const isDue = r => typeof r.paid === 'number' && billBalance(r.total, r.paid) > 0;
+  const dueCount = history.filter(isDue).length;
+  const tabs = document.createElement('div');
+  tabs.style.cssText = 'display:flex; gap:8px; padding:0 8px 8px;';
+  [[false, 'Sab Bills'], [true, `Due Bills (${dueCount})`]].forEach(([dueOnly, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    const on = drawerDueOnly === dueOnly, color = dueOnly ? '#c62828' : '#1a3e8c';
+    b.style.cssText = `flex:1; padding:8px; border-radius:8px; font-size:13px; font-weight:800; cursor:pointer; border:1px solid ${color}; background:${on ? color : '#fff'}; color:${on ? '#fff' : color};`;
+    b.onclick = () => { drawerDueOnly = dueOnly; renderDrawerRecents(); };
+    tabs.appendChild(b);
+  });
+  el.appendChild(tabs);
+  // Keep each bill's position in the full history: it is what opens the bill.
+  let rows = history.map((rec, idx) => ({ rec, idx }));
+  rows = drawerDueOnly ? rows.filter(x => isDue(x.rec)) : rows.slice(0, 8);
+  if(!rows.length) el.insertAdjacentHTML('beforeend', '<div class="drawer-recent-empty">Koi bill baki nahi hai ✔</div>');
+  rows.forEach(({ rec, idx }) => {
     const row = document.createElement('div');
     row.className = 'drawer-recent-row';
     const fullName = String(rec.custName || 'Customer').trim() || 'Customer';
@@ -3363,7 +3393,10 @@ function renderDrawerRecents(){
     if(time.includes(',')) time = time.split(',').pop().trim();
     if(time.includes('·')) time = time.split('·').pop().trim();
     const amount = '₹' + Number(rec.total || 0).toFixed(2);
-    row.innerHTML = `<div class="drawer-recent-avatar">${initials}</div><div class="drawer-recent-main"><div class="drawer-recent-name">${shortName}</div><div class="drawer-recent-meta">${time || ('Bill ' + (rec.billNo || ''))}</div></div><div class="drawer-recent-amount">${amount}</div>`;
+    const status = typeof rec.paid !== 'number' ? ''
+      : `<div style="font-size:11px; font-weight:700; margin-top:3px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:${isDue(rec) ? '#c62828' : '#1a7a3e'};">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span></div>`;
+    const revised = rec.edited ? `<div style="font-size:11px; color:#555; margin-top:3px;">Revised: ${escPay(rec.dateTime)}</div>` : '';
+    row.innerHTML = `<div class="drawer-recent-avatar">${initials}</div><div class="drawer-recent-main"><div class="drawer-recent-name">${shortName}</div><div class="drawer-recent-meta">${time || ('Bill ' + (rec.billNo || ''))}</div>${status}${revised}</div><div class="drawer-recent-amount">${amount}</div>`;
     row.onclick = () => {
       closeDrawer();
       setTimeout(() => { if(typeof restoreBillToForm === 'function') restoreBillToForm(idx); }, 280);
@@ -3822,7 +3855,7 @@ function renderBillHistory(){
             ${!historySelectionMode ? `<button data-role="delete" style="background:#e63946; color:#fff; border:none; border-radius:6px; width:26px; height:26px; font-size:13px; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center;"><svg class="pro-icon history-trash-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 15H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>` : ''}
           </span>
         </div>
-        <div style="font-size:12px; color:#555; margin:4px 0;">${rec.edited ? 'Edited: ' : ''}${rec.dateTime}${rec.edited && rec.firstSavedAt ? ' <span style="color:#999;">(Created: ' + rec.firstSavedAt + ')</span>' : ''}</div>
+        <div style="font-size:12px; color:#555; margin:4px 0;">${escPay(revisionText(rec) || rec.dateTime)}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
         ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
@@ -4058,6 +4091,7 @@ function redownloadBill(idx){
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + rec.total.toFixed(2));
   fillInvoicePayment(rec.total, rec.paid, paymentsOf(rec));
+  fillInvoiceRevision(revisionText(rec));
 
   const recvImg = document.getElementById('p_receiverSign');
   if(rec.receiverSignature){
