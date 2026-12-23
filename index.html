@@ -20,7 +20,7 @@
 <script type="module">
   // ---------------- FIREBASE (Avrok login + cloud bill history) ----------------
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getDatabase, ref, update, remove, get, set, query, orderByChild, equalTo, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+  import { getDatabase, ref, update, remove, get, set, query, orderByChild, equalTo, runTransaction, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
   import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
   import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCredential, onAuthStateChanged, signOut, deleteUser, signInWithEmailAndPassword, createUserWithEmailAndPassword, EmailAuthProvider, linkWithCredential, updatePassword, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -969,6 +969,7 @@
       remove(ref(fbDb, 'users/' + user.uid + '/bills/' + k)).catch(() => {})
     ));
 
+    window.avrokHistoryUid = user.uid;
     window.dispatchEvent(new CustomEvent('avrokFirebaseBillHistoryReady'));
     return merged;
   };
@@ -981,6 +982,131 @@
     await uploadBytes(sRef, pdfBlob, { contentType: 'application/pdf' });
     return await getDownloadURL(sRef);
   };
+
+  // ---------------- DUE PAYMENT: employee leta hai, owner ke bill me apne aap judta hai ----------------
+  // dueBills: owner ke baki bills ki chhoti list (bill no, naam, baki) jo employee dekh sakta hai.
+  // paymentRequests: employee ki li hui payment; owner ki app khulne par bill me judti hai.
+  const prEsc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const prKey = billNo => String(billNo).replace(/[.#$\[\]\/]/g, '_');
+  const isManagerNow = () => document.body.classList.contains('role-manager') && isOwnerUser(fbAuth.currentUser);
+  const prFail = e => /permission/i.test(String(e && (e.code || e.message))) ? 'Firebase rules publish nahi hue (dueBills / paymentRequests).' : 'Internet check karke dobara karein.';
+  let prAll = {}, prStop = null, prBusy = false;
+
+  window.syncDueMirror = function(){
+    if(!isManagerNow()) return;
+    const history = getBillHistory();
+    if(!history || !history.length) return;
+    const out = {};
+    history.forEach(r => {
+      const due = billBalance(r.total, r.paid);
+      if(typeof r.paid === 'number' && due > 0) out[prKey(r.billNo)] = { billNo: String(r.billNo), custName: String(r.custName || 'Customer'), due };
+    });
+    set(ref(fbDb, 'dueBills'), out).catch(e => console.warn('Due list sync failed:', e));
+  };
+
+  function prNotify(t){
+    try{ if(window.Notification && Notification.permission === 'granted') new Notification('AVROK', { body: t }); }catch(e){}
+    if(navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    const b = document.getElementById('prBanner'); b.textContent = '🔔 ' + t; b.style.display = 'block';
+  }
+  async function prApply(){
+    // Cloud history aane se pehle nahi: purane bill par payment na jud jaye.
+    if(prBusy || !isManagerNow() || window.avrokHistoryUid !== fbAuth.currentUser.uid) return;
+    prBusy = true;
+    const done = [];
+    try{
+      for(const [id, r] of Object.entries(prAll)){
+        if(r.status !== 'pending') continue;
+        const rec = (getBillHistory() || []).find(x => x.billNo === r.billNo);
+        if(!rec) continue;
+        let status = 'approved';
+        if(!(rec.payments || []).some(x => x.requestId === id)){
+          if(r.amount > billBalance(rec.total, rec.paid)) status = 'rejected';
+          else applyDuePayment(rec, r.amount, 'Cash', 0, id);
+        }
+        await set(ref(fbDb, 'paymentRequests/' + id + '/status'), status);
+        done.push(`${r.byName}: ₹${Number(r.amount).toFixed(2)} (${r.billNo}) ` + (status === 'approved' ? 'bill me jud gaya' : 'nahi juda, baki se zyada tha'));
+      }
+    }catch(e){ console.warn('Employee payment apply failed:', e); }
+    prBusy = false;
+    if(done.length) prNotify(done.join(' · '));
+  }
+  function prWatch(){
+    if(!isManagerNow()) return;
+    if(prStop){ prApply(); return; }
+    prStop = onValue(ref(fbDb, 'paymentRequests'), snap => {
+      prAll = snap.val() || {};
+      if(document.getElementById('prOverlay').style.display === 'block') prRender();
+      prApply();
+    }, e => { prStop = null; console.warn('Payment requests:', e); });
+  }
+  onAuthStateChanged(fbAuth, () => {
+    if(prStop){ prStop(); prStop = null; }
+    prAll = {};
+    document.getElementById('prBanner').style.display = 'none';
+  });
+  window.prStart = function(){ prWatch(); window.syncDueMirror(); };
+  setInterval(prWatch, 3000);
+
+  window.openPayApprovals = async function(){
+    document.getElementById('prBanner').style.display = 'none';
+    document.getElementById('prOverlay').style.display = 'block';
+    try{ if(window.Notification && Notification.permission === 'default') Notification.requestPermission(); }catch(e){}
+    prWatch(); prRender();
+  };
+  window.closePayApprovals = () => { document.getElementById('prOverlay').style.display = 'none'; };
+
+  async function prRender(){
+    const box = document.getElementById('prList'), title = document.getElementById('prTitle');
+    const card = 'border:1px solid #dde3ee; border-radius:8px; padding:12px; margin-bottom:12px;';
+    if(isManagerNow()){
+      title.textContent = 'Employee Payments';
+      const list = Object.values(prAll).sort((a, b) => b.at - a.at).slice(0, 50);
+      const state = { pending: '⏳ Judna baki', approved: '✅ Bill me jud gaya', rejected: '✖ Nahi juda' };
+      box.innerHTML = list.length ? list.map(r => `<div style="${card}"><b>Bill ${prEsc(r.billNo)}</b><div>${prEsc(r.custName)}</div>
+        <div style="font-weight:800; color:#1a7a3e;">₹${Number(r.amount).toFixed(2)} mila</div>
+        <div style="font-size:12px; color:#555;">${prEsc(r.byName)} · ${state[r.status]}</div></div>`).join('')
+        : '<p style="text-align:center; color:#777;">Abhi employee ki koi payment nahi hai.</p>';
+      return;
+    }
+    title.textContent = 'Due Payment';
+    box.innerHTML = '<p style="text-align:center;">Load ho raha hai…</p>';
+    try{
+      const uid = fbAuth.currentUser.uid;
+      const [dues, mine] = await Promise.all([get(ref(fbDb, 'dueBills')), get(query(ref(fbDb, 'paymentRequests'), orderByChild('byUid'), equalTo(uid)))]);
+      const reqs = Object.values(mine.val() || {}).sort((a, b) => b.at - a.at);
+      const waiting = no => reqs.filter(r => r.status === 'pending' && r.billNo === no).reduce((t, r) => t + r.amount, 0);
+      box.innerHTML = '';
+      Object.values(dues.val() || {}).forEach(d => {
+        const open = billBalance(d.due, waiting(d.billNo));
+        if(open <= 0) return;
+        const el = document.createElement('div');
+        el.style.cssText = card;
+        el.innerHTML = `<b>Bill ${prEsc(d.billNo)}</b><div>${prEsc(d.custName)}</div><div style="font-weight:800; color:#c62828;">Baki ₹${open.toFixed(2)}</div>
+          <input type="number" inputmode="decimal" min="0" max="${open}" step="any" placeholder="Kitna mila (₹)" style="width:100%; box-sizing:border-box; margin-top:6px;">
+          <button type="button" class="add-row-btn" style="width:100%; margin-top:8px;">Payment jama karein</button>`;
+        const input = el.querySelector('input'), btn = el.querySelector('button');
+        btn.onclick = async () => {
+          const amount = parseFloat(input.value) || 0;
+          if(!(amount > 0) || amount > open){ alert(`Amount 1 se ₹${open.toFixed(2)} ke beech likhein.`); return; }
+          if(!confirm(`Bill ${d.billNo}: ₹${amount.toFixed(2)} jama karein?`)) return;
+          btn.disabled = true;
+          try{
+            await set(ref(fbDb, 'paymentRequests/' + Date.now() + '_' + uid), { billNo: d.billNo, custName: d.custName, amount, byUid: uid,
+              byName: String((window.currentEmployee && window.currentEmployee.name) || 'Employee'), at: Date.now(), status: 'pending' });
+            if(confirm('Jama ho gaya. Owner ko WhatsApp se bhi batayein?'))
+              window.open('https://wa.me/919155944307?text=' + encodeURIComponent(`Payment mila: Bill ${d.billNo}, ${d.custName}, ₹${amount.toFixed(2)}.`), '_blank');
+            prRender();
+          }catch(e){ btn.disabled = false; alert(prFail(e)); }
+        };
+        box.appendChild(el);
+      });
+      if(!box.children.length) box.innerHTML = '<p style="text-align:center; color:#1a7a3e;">Koi bill baki nahi hai.</p>';
+      const label = { pending: '⏳ Jama, bill me judna baki', approved: '✅ Bill me jud gaya', rejected: '✖ Nahi juda, owner se baat karein' };
+      if(reqs.length) box.insertAdjacentHTML('beforeend', '<h3>Meri li hui payment</h3>' + reqs.slice(0, 30).map(r => `<div style="font-size:13px; padding:6px 0; border-top:1px solid #eee;">${prEsc(r.billNo)} · ₹${Number(r.amount).toFixed(2)} · ${label[r.status]}</div>`).join(''));
+    }catch(e){ box.innerHTML = '<p style="color:#c62828;">' + prFail(e) + '</p>'; }
+  }
+
 </script>
 <style>
   * { box-sizing: border-box; }
@@ -2083,7 +2209,8 @@
   #empMgrOverlay .em-record{flex:1 1 100%;background:#f6f7fa;border-radius:10px;padding:10px;font-size:13px;overflow-wrap:anywhere;max-height:240px;overflow-y:auto;}
   #empMgrOverlay .em-record div{border-top:1px solid #e3e5ea;padding:5px 0;}
   #empMgrMsg{font-size:13px;min-height:18px;margin:6px 0;}
-  .mgr-only{display:none !important;}
+  .mgr-only, .emp-only{display:none !important;}
+  body.role-employee .emp-only{display:flex !important;}
   body.role-manager .mgr-only{display:flex !important;}
   body.role-employee [id^="ordersModeBtn"]{order:-1;}
   body.role-employee [id^="quotationModeBtn"],
@@ -2272,6 +2399,8 @@
   <button class="drawer-item" onclick="closeDrawer(); openDueBills();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span> Baki Bills</button>
   <button class="drawer-item" onclick="closeDrawer(); openBillHistory();"><span class="icon ic-green"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span> View All Bills Record</button>
   <button class="drawer-item" onclick="closeDrawer(); openQuotationHistoryFromMenu();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><circle cx="10" cy="15" r="2"/><path d="M14 17l3 3"/></svg></span> Quotation History (PDF)</button>
+  <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-green" style="font-size:20px;">✅</span> Employee Payments</button>
+  <button class="drawer-item emp-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-red" style="font-size:20px;">💰</span> Due Payment Lein</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openEmpManager();"><span class="icon ic-blue" style="font-size:20px;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span>Manage Employees</span></button>
   <div class="drawer-recents-title">Recents</div>
   <div id="drawerRecentsList" class="drawer-recents-list"></div>
@@ -2623,6 +2752,16 @@
 </div>
 
 <!-- Bill history overlay -->
+<button type="button" id="prBanner" onclick="window.openPayApprovals()" style="position:fixed; left:12px; right:12px; top:max(12px, env(safe-area-inset-top, 12px)); z-index:10001; display:none; background:#c62828; color:#fff; border:none; border-radius:10px; padding:14px; font-weight:800;"></button>
+<div id="prOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:10000; padding:20px; overflow-y:auto;">
+  <div style="background:#fff; max-width:480px; margin:30px auto; border-radius:12px; padding:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 id="prTitle" style="margin:0; color:#1a3e8c; font-size:18px;"></h2>
+      <button type="button" onclick="window.closePayApprovals()" style="background:#e63946; color:#fff; border:none; border-radius:50%; width:34px; height:34px;">✕</button>
+    </div>
+    <div id="prList"></div>
+  </div>
+</div>
 <div id="dueOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:9998; padding:20px; padding-top:max(20px, env(safe-area-inset-top, 20px)); overflow-y:auto;">
   <div style="max-width:600px; margin:0 auto; background:#fff; border-radius:10px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -3081,6 +3220,13 @@ function receiveDuePayment(billNo, amount, mode, discount = 0){
     ? `${got} Phir bhi ₹${left.toFixed(2)} baki rahega. Save karein?`
     : `${got} Bill pura ho jayega. Final bill banayein?`;
   if(!confirm(msg)) return;
+  applyDuePayment(rec, amount, mode, discount);
+  renderDueBills();
+  const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
+  if(idx >= 0) redownloadBill(idx);
+}
+function applyDuePayment(rec, amount, mode, discount, requestId){
+  const left = billBalance(rec.total, rec.paid + amount + discount);
   const now = formatNowParts();
   const total = billBalance(rec.total, discount);
   const paid = left > 0 ? billBalance(rec.paid + amount, 0) : total;
@@ -3093,10 +3239,8 @@ function receiveDuePayment(billNo, amount, mode, discount = 0){
     dateTime: `${now.date}, ${now.time}`,
     savedAt: Date.now()
   });
+  if(requestId && updated.payments.length) updated.payments[updated.payments.length - 1].requestId = requestId;
   saveBillToHistory(updated);
-  renderDueBills();
-  const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
-  if(idx >= 0) redownloadBill(idx);
 }
 
 // ---------------- LONG NUMBER AUTO-FIT (no more cut-off amounts) ----------------
@@ -3423,6 +3567,7 @@ function generateBill(openFile = true){
 function openDrawer(){
   refreshDrawerAccount();
   renderDrawerRecents();
+  if(window.prStart) window.prStart();
   document.getElementById('drawerOverlay').style.display = 'block';
   document.getElementById('drawerPanel').classList.add('open');
 }
@@ -3821,6 +3966,7 @@ function saveBillToHistory(record){
     filtered.unshift(record); // newest first
     localStorage.setItem(key, JSON.stringify(filtered));
     if(typeof renderDrawerRecents === 'function') renderDrawerRecents();
+    if(window.syncDueMirror) window.syncDueMirror();
     if(window.saveBillToFirebase){
       window.saveBillToFirebase(record).catch(err =>
         console.warn('Firebase bill history save failed; local copy is still safe:', err)

@@ -102,6 +102,20 @@
         "assignedTo"
       ]
     },
+    "dueBills": {
+      ".read": "(auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true) || (auth != null && root.child('employees').child(auth.uid).child('active').val() === true)",
+      ".write": "auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true"
+    },
+    "paymentRequests": {
+      ".read": "(auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true) || (auth != null && root.child('employees').child(auth.uid).child('active').val() === true && query.orderByChild === 'byUid' && query.equalTo === auth.uid)",
+      ".indexOn": [
+        "byUid"
+      ],
+      "$id": {
+        ".write": "(auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true) || (auth != null && root.child('employees').child(auth.uid).child('active').val() === true && !data.exists() && newData.child('byUid').val() === auth.uid && newData.child('status').val() === 'pending')",
+        ".validate": "newData.hasChildren(['billNo','amount','byUid','status','at']) && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && (newData.child('status').val() === 'pending' || newData.child('status').val() === 'approved' || newData.child('status').val() === 'rejected')"
+      }
+    },
     "orderHistory": {
       ".read": "auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true",
       ".write": "auth != null && auth.token.email === 'avrok.ac.services.01@gmail.com' && auth.token.email_verified === true"
