@@ -2090,6 +2090,8 @@
   body.role-employee .drawer-item[onclick*="openSearchBill"],
   body.role-employee .drawer-item[onclick*="generateCustomerRecordPDF"],
   body.role-employee .drawer-item[onclick*="openBillHistory"],
+  body.role-employee .drawer-item[onclick*="openDueBills"],
+  body.role-employee .due-open-btn,
   body.role-employee .drawer-item[onclick*="openQuotationHistoryFromMenu"],
   body.role-employee .drawer-recents-title,
   body.role-employee #drawerRecentsList,
@@ -2267,6 +2269,7 @@
   <button class="drawer-item" onclick="closeDrawer(); newBillCreate();"><span class="icon ic-blue"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg></span> New Bill Create</button>
   <button class="drawer-item" onclick="closeDrawer(); openSearchBill();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span> Search Bill</button>
   <button class="drawer-item" onclick="closeDrawer(); generateCustomerRecordPDF();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg></span> Customer Record PDF</button>
+  <button class="drawer-item" onclick="closeDrawer(); openDueBills();"><span class="icon ic-red"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span> Baki Bills</button>
   <button class="drawer-item" onclick="closeDrawer(); openBillHistory();"><span class="icon ic-green"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span> View All Bills Record</button>
   <button class="drawer-item" onclick="closeDrawer(); openQuotationHistoryFromMenu();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><circle cx="10" cy="15" r="2"/><path d="M14 17l3 3"/></svg></span> Quotation History (PDF)</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openEmpManager();"><span class="icon ic-blue" style="font-size:20px;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span>Manage Employees</span></button>
@@ -2403,6 +2406,7 @@
     <button class="add-row-btn" onclick="addRow()">+ Add Row</button>
     <div class="total-preview">Total: ₹ <span id="totalPreview">0.00</span></div>
     <button type="button" class="add-row-btn" style="margin-top:10px;" onclick="togglePayBox()">💰 Payment: Mila / Baki</button>
+    <button type="button" class="add-row-btn due-open-btn" style="margin-top:10px;" onclick="openDueBills()">📋 Baki Bills dekhein</button>
     <div id="payBox" style="display:none; margin-top:10px; border:1px solid #dde3ee; border-radius:8px; padding:12px; background:#fafcff;">
       <label for="paidAmount" style="display:block; font-weight:700; margin-bottom:6px;">Kitna paisa mila (₹)</label>
       <div style="display:flex; gap:8px;">
@@ -2612,6 +2616,17 @@
 </div>
 
 <!-- Bill history overlay -->
+<div id="dueOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:9998; padding:20px; padding-top:max(20px, env(safe-area-inset-top, 20px)); overflow-y:auto;">
+  <div style="max-width:600px; margin:0 auto; background:#fff; border-radius:10px; padding:18px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="margin:0; color:#1a3e8c; font-size:18px;">📋 Baki Bills</h2>
+      <button type="button" onclick="closeDueBills()" style="background:#e63946; color:#fff; border:none; border-radius:50%; width:34px; height:34px; font-size:16px; cursor:pointer;">✕</button>
+    </div>
+    <div id="dueSummary" style="font-weight:800; color:#c62828; margin-bottom:12px;"></div>
+    <div id="dueList"></div>
+  </div>
+</div>
+
 <div id="historyOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:9998; padding:20px; padding-top:max(20px, env(safe-area-inset-top, 20px)); overflow-y:auto;">
   <div style="max-width:600px; margin:0 auto; background:#fff; border-radius:10px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2900,7 +2915,78 @@ function fillInvoicePayment(total, paid){
   document.getElementById('p_dueRow').style.display = has ? '' : 'none';
   if(!has) return;
   document.getElementById('p_paid').innerHTML = fmtAmountCell('₹' + paid.toFixed(2));
-  document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + billBalance(total, paid).toFixed(2));
+  const due = billBalance(total, paid);
+  document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + due.toFixed(2));
+  document.querySelector('#p_dueRow td').textContent = due <= 0 ? 'BALANCE DUE (PAID ✔)' : 'BALANCE DUE';
+}
+
+// ---------------- BAKI (PENDING PAYMENT) BILLS ----------------
+function dueBills(){
+  return (getBillHistory() || []).filter(r => typeof r.paid === 'number' && billBalance(r.total, r.paid) > 0);
+}
+function openDueBills(){
+  document.getElementById('dueOverlay').style.display = 'block';
+  renderDueBills();
+}
+function closeDueBills(){
+  document.getElementById('dueOverlay').style.display = 'none';
+}
+function renderDueBills(){
+  const list = dueBills();
+  const listEl = document.getElementById('dueList');
+  const sum = list.reduce((t, r) => t + billBalance(r.total, r.paid), 0);
+  document.getElementById('dueSummary').textContent = list.length ? `${list.length} bill baki · Kul baki ₹${sum.toFixed(2)}` : '';
+  listEl.innerHTML = list.length ? '' : '<p style="text-align:center; color:#1a7a3e; padding:20px;">Koi bill baki nahi hai ✔</p>';
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  list.forEach(rec => {
+    const due = billBalance(rec.total, rec.paid);
+    const card = document.createElement('div');
+    card.style.cssText = 'border:1px solid #f1c4c4; border-radius:8px; padding:12px; margin-bottom:12px; background:#fffafa;';
+    card.innerHTML = `
+      <div style="font-weight:700; color:#1a3e8c;">Bill No. ${esc(rec.billNo)}</div>
+      <div style="font-weight:600; font-size:14px; margin-top:2px;">${esc(rec.custName || 'Customer')} ${rec.custMobile ? '(' + esc(rec.custMobile) + ')' : ''}</div>
+      <div style="font-size:12px; color:#666;">${esc(rec.dateTime)}</div>
+      <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
+      <label style="display:block; font-size:12px; font-weight:700; margin-bottom:4px;">Abhi kitna mila (₹)</label>
+      <input type="number" inputmode="decimal" min="0" step="any" value="${due}" style="width:100%; box-sizing:border-box;">
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button type="button" data-role="pay" class="add-row-btn" style="flex:1; margin:0; background:#1a7a3e;">✅ Paisa mil gaya</button>
+        <button type="button" data-role="revise" class="add-row-btn" style="flex:1; margin:0;">✏️ Bill revise karein</button>
+      </div>`;
+    card.querySelector('[data-role="pay"]').onclick = () => receiveDuePayment(rec.billNo, parseFloat(card.querySelector('input').value));
+    card.querySelector('[data-role="revise"]').onclick = () => {
+      const idx = (getBillHistory() || []).findIndex(r => r.billNo === rec.billNo);
+      closeDueBills();
+      if(idx >= 0) restoreBillToForm(idx);
+    };
+    listEl.appendChild(card);
+  });
+}
+function receiveDuePayment(billNo, amount){
+  const rec = (getBillHistory() || []).find(r => r.billNo === billNo);
+  if(!rec) return;
+  const due = billBalance(rec.total, rec.paid);
+  if(!(amount > 0) || amount > due){
+    alert(`Amount 1 se ₹${due.toFixed(2)} ke beech likhein.`);
+    return;
+  }
+  const left = billBalance(due, amount);
+  const msg = left > 0
+    ? `₹${amount.toFixed(2)} mila. Phir bhi ₹${left.toFixed(2)} baki rahega. Save karein?`
+    : `₹${amount.toFixed(2)} mila. Bill pura ho jayega. Final bill banayein?`;
+  if(!confirm(msg)) return;
+  const now = formatNowParts();
+  const updated = Object.assign({}, rec, {
+    paid: left > 0 ? billBalance(rec.paid + amount, 0) : rec.total,
+    dateTime: `${now.date}, ${now.time}`,
+    savedAt: Date.now()
+  });
+  saveBillToHistory(updated);
+  // If this bill is also open in the form, keep the form in step.
+  if(window.editingBillNo === billNo) setPaidField(updated.paid);
+  renderDueBills();
+  const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
+  if(idx >= 0) redownloadBill(idx);
 }
 
 // ---------------- LONG NUMBER AUTO-FIT (no more cut-off amounts) ----------------
@@ -3635,6 +3721,7 @@ function getBillHistory(){
 window.addEventListener('avrokFirebaseBillHistoryReady', () => {
   const overlay = document.getElementById('historyOverlay');
   if(overlay && overlay.style.display !== 'none') renderBillHistory();
+  if(document.getElementById('dueOverlay').style.display !== 'none') renderDueBills();
   if(typeof renderDrawerRecents === 'function') renderDrawerRecents();
 });
 
@@ -3937,7 +4024,7 @@ function redownloadBill(idx){
   el.style.left = '0px';
   el.style.top = '-9999px';
 
-  html2canvas(el, {scale: 1.5, backgroundColor: '#ffffff'}).then(canvas => {
+  prepareCompanyHeading().then(() => html2canvas(el, {scale: 1.5, backgroundColor: '#ffffff'})).then(canvas => {
     el.style.left = '-9999px';
     const imgData = canvas.toDataURL('image/jpeg', 0.8);
     const { jsPDF } = window.jspdf;
