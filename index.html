@@ -2741,7 +2741,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     <div class="inv-logo">AVROK</div>
     <div class="inv-toll"><img src="assets/acs-logo.jpg" alt="ACS Logo" style="width:120px; height:auto; border-radius:10px; display:block; margin-left:auto;"></div>
   </div>
-  <div class="inv-titlebar-wrap"><span class="inv-titlebar">BILL / CASH MEMO</span></div>
+  <div class="inv-titlebar-wrap"><span class="inv-titlebar" id="p_title">BILL / CASH MEMO</span></div>
   <div class="inv-company"><img id="p_companyImg" alt="AVROK AC SERVICE" style="display:none; width:92%; height:auto;"><span id="p_companyText">AVROK <span class="inv-ac">AC</span> SERVICE</span></div>
   <div class="inv-subcompany">— ITI ENGINEER —</div>
   <div class="inv-tagline"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M13.500 1L4 13.500h6L8.500 23 20 9h-6.500z" fill="#ffb300"/></svg> REPAIRING • INSTALLATION • MAINTENANCE SERVICE CENTER <svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M13.500 1L4 13.500h6L8.500 23 20 9h-6.500z" fill="#ffb300"/></svg></div>
@@ -2957,8 +2957,12 @@ function nextPayments(prev, paid, mode, at){
   if(extra > 0) list.push({ amount: extra, mode, at });
   return list;
 }
-function paymentLine(x){
-  return `${x.at} — ₹${Number(x.amount).toFixed(2)}${x.mode ? ' (' + x.mode + ')' : ''}`;
+function paymentLines(total, payments){
+  let left = total;
+  return (payments || []).map(x => {
+    left = billBalance(left, Number(x.amount));
+    return `₹${Number(x.amount).toFixed(2)} mila · Baki ₹${left.toFixed(2)}`;
+  });
 }
 function setPaidField(paid, payments){
   const has = typeof paid === 'number';
@@ -2989,10 +2993,18 @@ function fillInvoicePayment(total, paid, payments){
   const list = has && Array.isArray(payments) ? payments : [];
   const dueRow = document.getElementById('p_dueRow');
   dueRow.parentNode.querySelectorAll('.p_payRow').forEach(r => r.remove());
-  list.forEach(x => {
+  const due = has ? billBalance(total, paid) : 0;
+  // The heading says where the payment stands.
+  document.getElementById('p_title').textContent = !has ? 'BILL / CASH MEMO'
+    : due > 0 ? (list.length > 1 ? 'REVISED BILL · PAYMENT DUE' : 'BILL · PAYMENT DUE')
+    : (list.length > 1 ? 'REVISED BILL · FINAL PAYMENT' : 'BILL / CASH MEMO');
+  dueRow.querySelectorAll('td').forEach(td => td.style.color = !has ? '' : due > 0 ? '#c62828' : '#1a7a3e');
+  let left = total; // what was still due after each payment
+  list.forEach((x, i) => {
+    left = billBalance(left, Number(x.amount));
     const tr = document.createElement('tr');
     tr.className = 'inv-total-row p_payRow';
-    tr.innerHTML = `<td colspan="4" style="text-align:right;">RECEIVED · ${escPay(x.at)}${x.mode ? ' (' + escPay(x.mode) + ')' : ''}</td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
+    tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT ${i + 1} RECEIVED · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Baki ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
     dueRow.parentNode.insertBefore(tr, dueRow);
   });
   // The single RECEIVED row is only needed when nothing has been paid yet.
@@ -3000,7 +3012,6 @@ function fillInvoicePayment(total, paid, payments){
   document.getElementById('p_dueRow').style.display = has ? '' : 'none';
   if(!has) return;
   document.getElementById('p_paid').innerHTML = fmtAmountCell('₹' + paid.toFixed(2));
-  const due = billBalance(total, paid);
   document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + due.toFixed(2));
   document.querySelector('#p_dueRow td').textContent = due <= 0 ? 'BALANCE DUE (PAID ✔)' : 'BALANCE DUE';
 }
@@ -3037,7 +3048,7 @@ function renderDueBills(){
       <div style="font-weight:600; font-size:14px; margin-top:2px;">${esc(rec.custName || 'Customer')} ${rec.custMobile ? '(' + esc(rec.custMobile) + ')' : ''}</div>
       <div style="font-size:12px; color:#666;">${esc(revisionText(rec) || rec.dateTime)}</div>
       <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
-      ${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}
+      ${paymentLines(rec.total, paymentsOf(rec)).map(t => `<div style="font-size:11px; color:#555;">${t}</div>`).join('')}
       ${rec.discount ? `<div style="font-size:12px;">Discount diya: ₹${rec.discount.toFixed(2)}</div>` : ''}
       <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Discount dena ho to (₹)</label>
       <input type="number" data-role="disc" inputmode="decimal" min="0" max="${due}" step="any" placeholder="0" style="width:100%; box-sizing:border-box;">
@@ -3921,7 +3932,7 @@ function renderBillHistory(){
         </div>
         <div style="font-size:12px; color:#555; margin:4px 0;">${escPay(revisionText(rec) || rec.dateTime)}</div>
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
-        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}` : ''}
+        ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentLines(rec.total, paymentsOf(rec)).map(t => `<div style="font-size:11px; color:#555;">${t}</div>`).join('')}` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
         <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Payment / PDF ke liye tap karein · Delete ke liye dabaye rakhein'}</div>
       </div>
@@ -4366,7 +4377,7 @@ function buildBillMessage(){
   if(typeof window.lastGeneratedPaid === 'number'){
     msg += `✅ *Received: ₹${window.lastGeneratedPaid.toFixed(2)}*\n`;
     msg += `⏳ *Balance Due: ₹${billBalance(window.lastGeneratedTotal || 0, window.lastGeneratedPaid).toFixed(2)}*\n`;
-    (window.lastGeneratedPayments || []).forEach(x => { msg += `🗓️ ${paymentLine(x)}\n`; });
+    paymentLines(window.lastGeneratedTotal || 0, window.lastGeneratedPayments).forEach(t => { msg += `▪️ ${t}\n`; });
   }
   msg += `${line}\n\n`;
   msg += `📄 Please find your bill PDF attached.\n\n`;
