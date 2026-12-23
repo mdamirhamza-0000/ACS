@@ -2404,13 +2404,18 @@
       <tbody id="itemsBody"></tbody>
     </table>
     <button class="add-row-btn" onclick="addRow()">+ Add Row</button>
+    <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:10px; font-weight:700;">
+      <label for="discount">Discount (₹)</label>
+      <input type="number" id="discount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="calcTotal()" style="width:130px;">
+    </div>
+    <div id="subTotalLine" style="display:none; text-align:right; font-size:13px; margin-top:6px; color:#555;"></div>
     <div class="total-preview">Total: ₹ <span id="totalPreview">0.00</span></div>
     <button type="button" class="add-row-btn" style="margin-top:10px;" onclick="togglePayBox()">💰 Payment: Mila / Baki</button>
     <button type="button" class="add-row-btn due-open-btn" style="margin-top:10px;" onclick="openDueBills()">📋 Baki Bills dekhein</button>
     <div id="payBox" style="display:none; margin-top:10px; border:1px solid #dde3ee; border-radius:8px; padding:12px; background:#fafcff;">
       <label for="paidAmount" style="display:block; font-weight:700; margin-bottom:6px;">Kitna paisa mila (₹)</label>
       <div style="display:flex; gap:8px;">
-        <input type="number" id="paidAmount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="updatePaySummary()" style="flex:1; min-width:0;">
+        <input type="number" id="paidAmount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="limitPaid()" style="flex:1; min-width:0;">
         <button type="button" class="add-row-btn" style="width:auto; margin:0; white-space:nowrap;" onclick="markFullPaid()">Pura mila</button>
       </div>
       <label for="payMode" style="display:block; font-weight:700; margin:10px 0 6px;">Payment kaise mila</label>
@@ -2769,11 +2774,12 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     </thead>
     <tbody id="p_itemsBody"></tbody>
     <tr class="inv-total-row"><td colspan="4" style="text-align:right;">TOTAL</td><td class="num" id="p_total"></td></tr>
+    <tr class="inv-total-row" id="p_discRow" style="display:none;"><td colspan="4" style="text-align:right;">DISCOUNT</td><td class="num" id="p_disc"></td></tr>
+    <tr class="inv-total-row" id="p_netRow" style="display:none;"><td colspan="4" style="text-align:right;">NET TOTAL</td><td class="num" id="p_net"></td></tr>
     <tr class="inv-total-row" id="p_paidRow" style="display:none;"><td colspan="4" style="text-align:right;">RECEIVED</td><td class="num" id="p_paid"></td></tr>
     <tr class="inv-total-row" id="p_dueRow" style="display:none;"><td colspan="4" style="text-align:right;">BALANCE DUE</td><td class="num" id="p_due"></td></tr>
+    <tr style="display:none;"><td colspan="5" style="text-align:left;"><div id="p_revInfo" style="font-size:13px; font-weight:800;"></div></td></tr>
   </table>
-  <div id="p_revInfo" style="display:none; margin-top:8px; font-size:13px; font-weight:800;"></div>
-  <div id="p_payInfo" style="display:none; margin-top:8px; font-size:13px; font-weight:600; line-height:1.7;"></div>
 
   <div class="inv-footer">
     <!-- Quality Service 100% Satisfaction badge -->
@@ -2874,9 +2880,35 @@ function calcTotal(){
     tr.querySelector('.itemAmt').innerHTML = fmtAmountCell(amt.toFixed(2));
     total += amt;
   });
-  document.getElementById('totalPreview').textContent = total.toFixed(2);
-  updatePaySummary(total);
-  return total;
+  const discount = getDiscount();
+  const net = billBalance(total, discount);
+  const sub = document.getElementById('subTotalLine');
+  sub.style.display = discount ? 'block' : 'none';
+  sub.textContent = `Subtotal ₹${total.toFixed(2)} − Discount ₹${discount.toFixed(2)}`;
+  document.getElementById('totalPreview').textContent = net.toFixed(2);
+  updatePaySummary(net);
+  return net;
+}
+function getDiscount(){
+  const n = parseFloat(document.getElementById('discount').value);
+  return n > 0 ? n : 0;
+}
+// Stops a bill with more discount or payment than it can take.
+function paymentError(){
+  const net = calcTotal();
+  if(net < 0) return 'Discount bill ke total se zyada nahi ho sakta.';
+  const paid = getPaidAmount();
+  if(paid !== null && billBalance(net, paid) < 0) return `Bill ₹${net.toFixed(2)} ka hai, usse zyada payment nahi le sakte.`;
+  return '';
+}
+// The received box never holds more than the bill amount.
+function limitPaid(){
+  const net = calcTotal();
+  if(net > 0 && getPaidAmount() > net){
+    alert(`Bill ₹${net.toFixed(2)} ka hai, usse zyada payment nahi le sakte.`);
+    document.getElementById('paidAmount').value = net;
+  }
+  updatePaySummary();
 }
 
 // ---------------- PAYMENT: RECEIVED / BALANCE ----------------
@@ -2923,8 +2955,6 @@ function nextPayments(prev, paid, mode, at){
   const sum = list.reduce((t, x) => t + (Number(x.amount) || 0), 0);
   const extra = billBalance(paid, sum);
   if(extra > 0) list.push({ amount: extra, mode, at });
-  else if(extra < 0) return [{ amount: paid, mode, at }]; // amount was corrected downwards
-  else if(list.length === 1) list[0].mode = mode;         // only the mode was corrected
   return list;
 }
 function paymentLine(x){
@@ -2944,18 +2974,29 @@ function revisionText(rec){
 }
 function fillInvoiceRevision(text){
   const el = document.getElementById('p_revInfo');
-  el.style.display = text ? 'block' : 'none';
+  el.closest('tr').style.display = text ? '' : 'none';
   el.textContent = text;
 }
+function fillInvoiceDiscount(net, discount){
+  document.getElementById('p_discRow').style.display = discount ? '' : 'none';
+  document.getElementById('p_netRow').style.display = discount ? '' : 'none';
+  document.getElementById('p_disc').innerHTML = fmtAmountCell('−₹' + (discount || 0).toFixed(2));
+  document.getElementById('p_net').innerHTML = fmtAmountCell('₹' + net.toFixed(2));
+}
+// Each payment gets its own row right under the total, inside the table.
 function fillInvoicePayment(total, paid, payments){
   const has = typeof paid === 'number';
-  const info = document.getElementById('p_payInfo');
   const list = has && Array.isArray(payments) ? payments : [];
-  info.style.display = list.length ? 'block' : 'none';
-  info.innerHTML = list.length
-    ? '<div style="font-weight:800;">Payment Details:</div>' + list.map(x => `<div>${escPay(paymentLine(x))}</div>`).join('')
-    : '';
-  document.getElementById('p_paidRow').style.display = has ? '' : 'none';
+  const dueRow = document.getElementById('p_dueRow');
+  dueRow.parentNode.querySelectorAll('.p_payRow').forEach(r => r.remove());
+  list.forEach(x => {
+    const tr = document.createElement('tr');
+    tr.className = 'inv-total-row p_payRow';
+    tr.innerHTML = `<td colspan="4" style="text-align:right;">RECEIVED · ${escPay(x.at)}${x.mode ? ' (' + escPay(x.mode) + ')' : ''}</td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
+    dueRow.parentNode.insertBefore(tr, dueRow);
+  });
+  // The single RECEIVED row is only needed when nothing has been paid yet.
+  document.getElementById('p_paidRow').style.display = has && !list.length ? '' : 'none';
   document.getElementById('p_dueRow').style.display = has ? '' : 'none';
   if(!has) return;
   document.getElementById('p_paid').innerHTML = fmtAmountCell('₹' + paid.toFixed(2));
@@ -2968,7 +3009,9 @@ function fillInvoicePayment(total, paid, payments){
 function dueBills(){
   return (getBillHistory() || []).filter(r => typeof r.paid === 'number' && billBalance(r.total, r.paid) > 0);
 }
-function openDueBills(){
+let dueOnlyBillNo = null; // set when one particular bill was opened
+function openDueBills(billNo){
+  dueOnlyBillNo = billNo || null;
   document.getElementById('dueOverlay').style.display = 'block';
   renderDueBills();
 }
@@ -2976,7 +3019,10 @@ function closeDueBills(){
   document.getElementById('dueOverlay').style.display = 'none';
 }
 function renderDueBills(){
-  const list = dueBills();
+  const list = dueOnlyBillNo
+    ? (getBillHistory() || []).filter(r => r.billNo === dueOnlyBillNo && billBalance(r.total, r.paid) > 0)
+        .map(r => Object.assign({}, r, { paid: r.paid || 0 }))
+    : dueBills();
   const listEl = document.getElementById('dueList');
   const sum = list.reduce((t, r) => t + billBalance(r.total, r.paid), 0);
   document.getElementById('dueSummary').textContent = list.length ? `${list.length} bill baki · Kul baki ₹${sum.toFixed(2)}` : '';
@@ -2992,47 +3038,51 @@ function renderDueBills(){
       <div style="font-size:12px; color:#666;">${esc(revisionText(rec) || rec.dateTime)}</div>
       <div style="font-size:13px; margin:6px 0;">Total ₹${rec.total.toFixed(2)} · Mila ₹${rec.paid.toFixed(2)} · <b style="color:#c62828;">Baki ₹${due.toFixed(2)}</b></div>
       ${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}
+      ${rec.discount ? `<div style="font-size:12px;">Discount diya: ₹${rec.discount.toFixed(2)}</div>` : ''}
+      <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Discount dena ho to (₹)</label>
+      <input type="number" data-role="disc" inputmode="decimal" min="0" max="${due}" step="any" placeholder="0" style="width:100%; box-sizing:border-box;">
       <label style="display:block; font-size:12px; font-weight:700; margin:6px 0 4px;">Abhi kitna mila (₹)</label>
-      <input type="number" inputmode="decimal" min="0" step="any" value="${due}" style="width:100%; box-sizing:border-box;">
+      <input type="number" data-role="amount" inputmode="decimal" min="0" max="${due}" step="any" value="${due}" style="width:100%; box-sizing:border-box;">
       <label style="display:block; font-size:12px; font-weight:700; margin:8px 0 4px;">Payment kaise mila</label>
       <select style="width:100%; box-sizing:border-box; padding:8px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option><option value="Cheque">Cheque</option></select>
       <div style="display:flex; gap:8px; margin-top:8px;">
         <button type="button" data-role="pay" class="add-row-btn" style="flex:1; margin:0; background:#1a7a3e;">✅ Paisa mil gaya</button>
-        <button type="button" data-role="revise" class="add-row-btn" style="flex:1; margin:0;">✏️ Bill revise karein</button>
       </div>`;
-    card.querySelector('[data-role="pay"]').onclick = () => receiveDuePayment(rec.billNo, parseFloat(card.querySelector('input').value), card.querySelector('select').value);
-    card.querySelector('[data-role="revise"]').onclick = () => {
-      const idx = (getBillHistory() || []).findIndex(r => r.billNo === rec.billNo);
-      closeDueBills();
-      if(idx >= 0) restoreBillToForm(idx);
-    };
+    const amountEl = card.querySelector('[data-role="amount"]');
+    const discEl = card.querySelector('[data-role="disc"]');
+    discEl.oninput = () => { amountEl.value = Math.max(0, billBalance(due, parseFloat(discEl.value) || 0)); };
+    card.querySelector('[data-role="pay"]').onclick = () => receiveDuePayment(rec.billNo, parseFloat(amountEl.value) || 0, card.querySelector('select').value, parseFloat(discEl.value) || 0);
     listEl.appendChild(card);
   });
 }
-function receiveDuePayment(billNo, amount, mode){
+function receiveDuePayment(billNo, amount, mode, discount = 0){
   const rec = (getBillHistory() || []).find(r => r.billNo === billNo);
   if(!rec) return;
+  rec.paid = rec.paid || 0;
   const due = billBalance(rec.total, rec.paid);
-  if(!(amount > 0) || amount > due){
-    alert(`Amount 1 se ₹${due.toFixed(2)} ke beech likhein.`);
+  const left = billBalance(due, amount + discount);
+  if(amount < 0 || discount < 0 || !(amount + discount > 0) || left < 0){
+    alert(`Payment aur discount milakar ₹${due.toFixed(2)} se zyada nahi ho sakta.`);
     return;
   }
-  const left = billBalance(due, amount);
+  const got = `₹${amount.toFixed(2)} mila${discount ? `, ₹${discount.toFixed(2)} discount` : ''}.`;
   const msg = left > 0
-    ? `₹${amount.toFixed(2)} mila. Phir bhi ₹${left.toFixed(2)} baki rahega. Save karein?`
-    : `₹${amount.toFixed(2)} mila. Bill pura ho jayega. Final bill banayein?`;
+    ? `${got} Phir bhi ₹${left.toFixed(2)} baki rahega. Save karein?`
+    : `${got} Bill pura ho jayega. Final bill banayein?`;
   if(!confirm(msg)) return;
   const now = formatNowParts();
-  const paid = left > 0 ? billBalance(rec.paid + amount, 0) : rec.total;
+  const total = billBalance(rec.total, discount);
+  const paid = left > 0 ? billBalance(rec.paid + amount, 0) : total;
   const updated = Object.assign({}, rec, {
+    total,
+    subtotal: rec.subtotal || rec.total,
+    discount: billBalance((rec.discount || 0) + discount, 0),
     paid,
     payments: nextPayments(rec, paid, mode, `${now.date}, ${now.time}`),
     dateTime: `${now.date}, ${now.time}`,
     savedAt: Date.now()
   });
   saveBillToHistory(updated);
-  // If this bill is also open in the form, keep the form in step.
-  if(window.editingBillNo === billNo) setPaidField(updated.paid, updated.payments);
   renderDueBills();
   const idx = (getBillHistory() || []).findIndex(r => r.billNo === billNo);
   if(idx >= 0) redownloadBill(idx);
@@ -3236,6 +3286,8 @@ function appendWorkPhotosPage(pdf, billNo){
 }
 
 function generateBill(openFile = true){
+  const problem = paymentError();
+  if(problem){ alert(problem); return Promise.reject(new Error(problem)); }
   // Fill invoice template with entered data
   const snoInput = document.getElementById('sno');
   const currentSno = snoInput.value;
@@ -3274,6 +3326,10 @@ function generateBill(openFile = true){
     pBody.appendChild(row);
   }
   document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + total.toFixed(2));
+  const subtotal = total;
+  const discount = getDiscount();
+  total = billBalance(subtotal, discount);   // from here on: the amount to be paid
+  fillInvoiceDiscount(total, discount);
   const paid = getPaidAmount();
   const previous = (getBillHistory() || []).find(r => String(r.billNo || '') === String(currentSno || ''));
   const payments = nextPayments(previous, paid, document.getElementById('payMode').value, `${nowParts.date}, ${nowParts.time}`);
@@ -3303,6 +3359,7 @@ function generateBill(openFile = true){
 
   window.lastGeneratedBillNo = currentSno;
   window.lastGeneratedTotal = total;
+  window.lastGeneratedDiscount = discount;
   window.lastGeneratedPaid = paid;
   window.lastGeneratedPayments = payments;
   window.lastGeneratedCustName = document.getElementById('custName').value;
@@ -3321,6 +3378,8 @@ function generateBill(openFile = true){
     model: document.getElementById('model').value,
     items: itemList,
     total: total,
+    subtotal: subtotal,
+    discount: discount,
     paid: paid,
     payments: payments,
     receiverSignature: window.receiverSignatureDataUrl || null
@@ -3341,7 +3400,10 @@ function generateBill(openFile = true){
 
     // A new bill moves on to the next number. A bill that was opened from
     // history keeps its own number, so saving it again only updates that bill.
+    // Once a payment is saved on an opened bill, the form is cleared so that
+    // the received amount cannot be changed.
     if(!(window.editingBillNo && window.editingBillNo === currentSno)) generateNextBillNo();
+    else if(typeof paid === 'number') newBillCreate(true);
     return { pdf, filename };
   });
 }
@@ -3465,6 +3527,8 @@ function newBillCreate(skipConfirm){
   addRow();
   calcTotal();
   setPaidField(null);
+  document.getElementById('discount').value = '';
+  calcTotal();
   window.editingBillNo = null;
   generateNextBillNo();
   updateLiveClock();
@@ -3859,7 +3923,7 @@ function renderBillHistory(){
         <div style="font-size:13px; font-weight:600;">${rec.custName || 'Customer'} ${rec.custMobile ? '('+rec.custMobile+')' : ''}</div>
         ${typeof rec.paid === 'number' ? `<div style="font-size:12px; font-weight:700; margin-top:2px;"><span style="color:#1a7a3e;">Mila ₹${rec.paid.toFixed(2)}</span> · <span style="color:#c62828;">Baki ₹${billBalance(rec.total, rec.paid).toFixed(2)}</span> ${pending ? '<span style="background:#e63946; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">BAKI</span>' : '<span style="background:#1a7a3e; color:#fff; border-radius:5px; padding:1px 7px; font-size:11px;">✔ PAID</span>'}</div>${paymentsOf(rec).map(x => `<div style="font-size:11px; color:#555;">${escPay(paymentLine(x))}</div>`).join('')}` : ''}
         <div style="font-size:12px; color:#777; margin:4px 0;">${itemsSummary}</div>
-        <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Tap to refill the form · Press and hold to delete'}</div>
+        <div style="font-size:11px; color:${historySelectionMode ? '#1a3e8c' : '#1a7a3e'}; margin-top:6px;">${historySelectionMode ? '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> Tap to select' : '<svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg> Payment / PDF ke liye tap karein · Delete ke liye dabaye rakhein'}</div>
       </div>
     `;
 
@@ -4027,38 +4091,10 @@ function restoreBillToForm(idx){
   if(!history || !history[idx]) return;
   const rec = history[idx];
 
-  document.getElementById('sno').value = rec.billNo || '';
-  window.editingBillNo = rec.billNo || null; // saving now updates this same bill
-  document.getElementById('custName').value = rec.custName || '';
-  document.getElementById('custMobile').value = rec.custMobile || '';
-  document.getElementById('custAddr').value = rec.address || '';
-  document.getElementById('product').value = rec.product || '';
-  document.getElementById('model').value = rec.model || '';
-  clearWorkPhotos();
-
-  const tbody = document.getElementById('itemsBody');
-  tbody.innerHTML = '';
-  rowCount = 0;
-  (rec.items || []).forEach(it => {
-    addRow();
-    const tr = tbody.lastElementChild;
-    tr.querySelector('.itemName').value = it.name || '';
-    tr.querySelector('.itemQty').value = Number(it.qty ?? 1);
-    tr.querySelector('.itemRate').value = Number(it.rate ?? 0);
-  });
-
-  // Always keep at least one editable row, just like a new bill.
-  if(!tbody.children.length) addRow();
-  calcTotal();
-  setPaidField(rec.paid, paymentsOf(rec));
-
-  window.receiverSignatureDataUrl = rec.receiverSignature || null;
-  updateSignatureButtonLabel();
-
+  // A saved bill is never edited again: it only takes the payment still due.
   closeBillHistory();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-  const nameField = document.getElementById('custName');
-  if(nameField) setTimeout(() => nameField.focus(), 250);
+  if(billBalance(rec.total, rec.paid) > 0) openDueBills(rec.billNo);
+  else if(confirm(`Bill ${rec.billNo} me kuch baki nahi hai, aur saved bill edit nahi hota. PDF dobara download karein?`)) redownloadBill(idx);
 }
 
 function redownloadBill(idx){
@@ -4089,7 +4125,8 @@ function redownloadBill(idx){
     row.innerHTML = `<td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>`;
     pBody.appendChild(row);
   }
-  document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + rec.total.toFixed(2));
+  document.getElementById('p_total').innerHTML = fmtAmountCell('₹' + (rec.total + (rec.discount || 0)).toFixed(2));
+  fillInvoiceDiscount(rec.total, rec.discount || 0);
   fillInvoicePayment(rec.total, rec.paid, paymentsOf(rec));
   fillInvoiceRevision(revisionText(rec));
 
@@ -4325,6 +4362,7 @@ function buildBillMessage(){
   });
   msg += `${line}\n`;
   msg += `💰 *TOTAL AMOUNT: ₹${total}*\n`;
+  if(window.lastGeneratedDiscount) msg += `🏷️ Discount diya: ₹${window.lastGeneratedDiscount.toFixed(2)}\n`;
   if(typeof window.lastGeneratedPaid === 'number'){
     msg += `✅ *Received: ₹${window.lastGeneratedPaid.toFixed(2)}*\n`;
     msg += `⏳ *Balance Due: ₹${billBalance(window.lastGeneratedTotal || 0, window.lastGeneratedPaid).toFixed(2)}*\n`;
@@ -4380,6 +4418,8 @@ function sendWhatsApp(){
     alert('Please enter a valid 10-digit customer mobile number.');
     return;
   }
+  const problem = paymentError();
+  if(problem){ alert(problem); return; }
   // Open a tab synchronously so the popup blocker allows the WhatsApp fallback.
   const waWindow = window.open('', '_blank');
   deliverBillOnWhatsApp(mobile, waWindow, generateBill(false));
@@ -4507,6 +4547,8 @@ function confirmPaymentAndSend(){
     alert('Please enter a 10-digit customer mobile number to send on WhatsApp.');
     return;
   }
+  const problem = paymentError();
+  if(problem){ alert(problem); return; }
   // Open the tab immediately (synchronously) so Chrome doesn't block it as a popup.
   const waWindow = window.open('', '_blank');
   // Capture the QR while it's still visible on screen (downloadQR reads
