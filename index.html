@@ -1222,7 +1222,7 @@
   #itemsTable td:nth-child(4) { grid-area:2 / 3; }
   #itemsTable td:nth-child(5) { grid-area:2 / 4; text-align:right; padding:0; }
   #itemsTable td:nth-child(3)::before { content:'Qty'; }
-  #itemsTable td:nth-child(4)::before { content:'Rate (₹)'; }
+  #itemsTable td:nth-child(4)::before { content:'Service Fee (₹)'; }
   #itemsTable td:nth-child(5)::before { content:'Amount (₹)'; display:block; }
   #itemsTable td:nth-child(n+3)::before { font-size:11px; font-weight:700; color:#666; }
   #itemsTable td:nth-child(5) .itemAmt { display:inline-block; padding:7px 0; }
@@ -1237,6 +1237,15 @@
     cursor: pointer;
     font-size: 12px;
   }
+  .svc-head { display:flex; align-items:center; gap:10px; }
+  .svc-head h2 { flex:1; min-width:0; }
+  .ai-fill-btn { flex:0 0 auto; display:flex; align-items:center; gap:5px; margin-bottom:10px; background:linear-gradient(135deg,#5b9bff,#1a3e8c); color:#fff; border:none; border-radius:18px; padding:8px 14px; font-weight:800; font-size:14px; cursor:pointer; }
+  .ai-fill-btn svg { width:18px; height:18px; fill:#fff; }
+  .ai-fill-box { border:1px solid #c5d4f2; background:#f4f7ff; border-radius:8px; padding:10px; margin-bottom:10px; font-size:13px; }
+  .ai-fill-box pre { margin:6px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:110px; overflow-y:auto; font-size:12px; color:#555; }
+  .ai-fill-actions { display:flex; gap:8px; margin-top:8px; }
+  .ai-fill-actions button { border:1px solid #1a3e8c; background:#fff; color:#1a3e8c; border-radius:6px; padding:6px 12px; font-weight:700; }
+  #itemsTable td input.ai-check { border:2px solid #e63946; }
   .add-row-btn {
     margin-top: 10px;
     background: #1a3e8c;
@@ -2349,6 +2358,7 @@
 </div>
 <script src="avrok-show.js"></script>
 <script src="avrok-update.js"></script>
+<script src="avrok-ai-fill.js" defer></script>
 <script>
 /* Pichli baar jis role se login kiya tha, app dobara kholne par seedha wahi khule (is session mein sirf ek baar). */
 (function(){ try{
@@ -2452,6 +2462,7 @@
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-green" style="font-size:20px;">✅</span> Employee Payments</button>
   <button class="drawer-item app-only" id="updateMenuBtn" style="display:none" onclick="closeDrawer(); window.avrokCheckUpdate(true);"><span class="icon ic-blue" style="font-size:20px;">⬆️</span> Check for Update</button>
   <button class="drawer-item emp-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-red" style="font-size:20px;">💰</span> Collect Due Payment</button>
+  <button class="drawer-item" onclick="closeDrawer(); openAiChat(); openAiSettings();"><span class="icon ic-purple" style="font-size:20px;">🔑</span> Gemini API Key</button>
   <button class="drawer-item" onclick="closeDrawer(); openPriceList();"><span class="icon ic-green" style="font-size:20px;">🏷️</span> Price List</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openEmpManager();"><span class="icon ic-blue" style="font-size:20px;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span>Manage Employees</span></button>
   <div class="drawer-recents-title">Recents</div>
@@ -2570,21 +2581,30 @@
   </div>
 
   <div class="panel">
-    <h2>Items / Particulars (Item name and price)</h2>
+    <div class="svc-head">
+      <h2>Service Name &amp; Service Fee</h2>
+      <button type="button" class="ai-fill-btn" onclick="avrokAiFill()" aria-label="Fill from a handwritten list with AI" title="Fill from a handwritten list with AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c.7 5 2.8 7.1 7.8 7.8-5 .7-7.1 2.8-7.8 7.8-.7-5-2.8-7.1-7.8-7.8C8.2 10.1 10.3 8 11 3Z"/><path d="M19 15c.3 2 1 2.7 3 3-2 .3-2.7 1-3 3-.3-2-1-2.7-3-3 2-.3 2.7-1 3-3Z"/></svg>AI</button>
+    </div>
+    <input type="file" id="aiFillInput" accept="image/*" style="display:none">
+    <div id="aiFillBox" class="ai-fill-box" style="display:none">
+      <div id="aiFillStatus"></div>
+      <pre id="aiFillLive"></pre>
+      <div class="ai-fill-actions"><button type="button" id="aiFillStop">Stop</button><button type="button" id="aiFillUndo">Undo</button><button type="button" id="aiFillClose">Close</button></div>
+    </div>
     <table id="itemsTable">
       <thead>
         <tr>
           <th style="width:6%">S.No</th>
-          <th>Particulars</th>
+          <th>Service Name</th>
           <th style="width:12%">Qty</th>
-          <th style="width:14%">Rate</th>
+          <th style="width:14%">Service Fee</th>
           <th style="width:16%">Amount</th>
           <th style="width:8%"></th>
         </tr>
       </thead>
       <tbody id="itemsBody"></tbody>
     </table>
-    <button class="add-row-btn" onclick="addRow()">+ Add Row</button>
+    <button class="add-row-btn" onclick="addRow()">+ Add Service</button>
     <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:10px; font-weight:700;">
       <label for="discount">Discount (₹)</label>
       <input type="number" id="discount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="calcTotal()" style="width:130px;">
@@ -2654,7 +2674,7 @@
       <div class="qz-field"><label>Company Name</label><input type="text" value="AVROK AC SERVICE" disabled></div>
       <div class="qz-field"><label>Tagline / Business Line</label><input type="text" value="Service, Maintenance & Repair of Air Conditioners" disabled></div>
       <div class="qz-field"><label>Address</label><input type="text" value="Khansa Mandi Shakti Park, Near Rock Ford School, Gurugram (HR) - 122001" disabled></div>
-      <div class="qz-field"><label>GSTIN</label><input type="text" value="27AAACN2082N1Z8" disabled></div>
+      <div class="qz-field"><label>GSTIN</label><input type="text" id="qz-gstin" maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="06XXXXXXXXXXXXX" onchange="quotSetGstin(this)"></div>
       <div class="qz-field"><label>Mobile</label><input type="text" value="9155944307" disabled></div>
     </div>
   </div>
@@ -2686,14 +2706,14 @@
 
   <!-- ============ ITEMS ============ -->
   <div class="qz-panel">
-    <h2>Items</h2>
+    <h2>Services</h2>
     <table id="qz-itemsTable">
       <thead>
-        <tr><th style="width:34%;">Particulars</th><th style="width:14%;">Qty</th><th style="width:20%;">Rate</th><th style="width:22%;">Amount</th></tr>
+        <tr><th style="width:34%;">Service Name</th><th style="width:14%;">Qty</th><th style="width:20%;">Service Fee</th><th style="width:22%;">Amount</th></tr>
       </thead>
       <tbody id="qz-itemsBody"></tbody>
     </table>
-    <button class="qz-add-row-btn" onclick="quotAddRow()">+ Add Item</button>
+    <button class="qz-add-row-btn" onclick="quotAddRow()">+ Add Service</button>
     <div class="qz-total-preview">Total: ₹<span id="qz-liveTotal">0.00</span></div>
   </div>
 
@@ -2750,7 +2770,7 @@
         <div class="qz-s-itemswrap">
         <div class="qz-s-items-body-wrap">
         <table class="qz-s-items">
-          <thead><tr><th class="qz-s-col-part">Particulars</th><th class="qz-s-col-qty">Qty.</th><th class="qz-s-col-rate">Rate</th><th class="qz-s-col-amt">Amount</th></tr></thead>
+          <thead><tr><th class="qz-s-col-part">Service Name</th><th class="qz-s-col-qty">Qty.</th><th class="qz-s-col-rate">Service Fee</th><th class="qz-s-col-amt">Amount</th></tr></thead>
           <tbody id="qz-outItemsBody"></tbody>
         </table>
         </div>
@@ -3055,7 +3075,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
   </div>
 
   <div class="inv-address"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 1.500a8 8 0 018 8c0 5.500-8 13-8 13s-8-7.500-8-13a8 8 0 018-8z" fill="#e53935"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg> Khansa Mandi Shakti Park, Near Rock Ford School, Gurugram (HR) - 122001</div>
-  <div class="inv-contact"><span class="inv-phone-big"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2e9e5b"/><path d="M8.200 5.800l2 4-1.500 1.500c1 2 2 3 4 4l1.500-1.500 4 2c0 2-1.300 3.200-3 3.200C9.500 18.500 5.500 13.500 5.500 8.800c0-1.700 1-3 2.700-3z" fill="#fff"/></svg> M : +91-9155944307</span> &nbsp;|&nbsp; <svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="2.5" fill="#1e88e5"/><path d="M3.500 7l8.500 6.500L20.500 7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Email : akacelectrician@gmail.com</div>
+  <div class="inv-contact"><span class="inv-phone-big"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2e9e5b"/><path d="M8.200 5.800l2 4-1.500 1.500c1 2 2 3 4 4l1.500-1.500 4 2c0 2-1.300 3.200-3 3.200C9.500 18.500 5.500 13.500 5.500 8.800c0-1.700 1-3 2.7-3z" fill="#fff"/></svg> M : +91-9155944307</span> &nbsp;|&nbsp; <svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="2.5" fill="#1e88e5"/><path d="M3.500 7l8.500 6.500L20.500 7" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Email : akacelectrician@gmail.com</div>
 
   <div class="inv-box">
     <div class="inv-row"><span>S. No. &nbsp;<b id="p_sno" style="color:red;"></b></span><span style="text-align:right;">Date : <span id="p_date" class="line"></span><br>Time : <span id="p_time" class="line"></span></span></div>
@@ -3069,7 +3089,7 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
 
   <table id="invTable">
     <thead>
-      <tr><th style="width:6%">S.No</th><th>Particulars</th><th style="width:10%">Qty</th><th style="width:14%">Rate (₹)</th><th style="width:18%">Amount (₹)</th></tr>
+      <tr><th style="width:6%">S.No</th><th>Service Name</th><th style="width:10%">Qty</th><th style="width:14%">Service Fee (₹)</th><th style="width:18%">Amount (₹)</th></tr>
     </thead>
     <tbody id="p_itemsBody"></tbody>
     <tr class="inv-total-row"><td colspan="4" style="text-align:right;">TOTAL</td><td class="num" id="p_total"></td></tr>
@@ -3106,7 +3126,7 @@ function addRow(){
   const tr = document.createElement('tr');
   tr.innerHTML = `
     <td style="text-align:center;">${rowCount}</td>
-    <td><textarea class="itemName" rows="2" placeholder="Item name" enterkeyhint="next"></textarea></td>
+    <td><textarea class="itemName" rows="2" placeholder="Service name" enterkeyhint="next"></textarea></td>
     <td><input type="number" class="itemQty" value="1" min="0" oninput="calcTotal()" enterkeyhint="next"></td>
     <td><input type="number" class="itemRate" value="0" min="0" step="0.01" oninput="calcTotal()" enterkeyhint="next"></td>
     <td class="amt-cell"><span class="itemAmt">0.00</span></td>
@@ -3830,6 +3850,7 @@ function switchAvrokAccount(){
 
 function newBillCreate(skipConfirm){
   if(!skipConfirm && !confirm('Create a new bill? All fields currently filled in the form will be cleared (history will remain safe).')) return;
+  if(window.avrokAiStop) window.avrokAiStop();
   document.getElementById('custName').value = '';
   document.getElementById('custMobile').value = '';
   document.getElementById('custAddr').value = '';
@@ -4844,7 +4865,7 @@ function buildUpiUrl(total, billNo){
 function generateUPIQR(){
   const total = calcTotal();
   if(total <= 0){
-    alert('Please add items and set the bill amount first.');
+    alert('Please add services and set the bill amount first.');
     return;
   }
   // Part payment already received: the QR asks only for the balance.
@@ -5673,12 +5694,25 @@ const quotCOMPANY = {
   name: 'AVROK AC SERVICE',
   tagline: 'Service, Maintenance & Repair of Air Conditioners',
   addr: 'Khansa Mandi Shakti Park, Near Rock Ford School, Gurugram (HR) - 122001',
-  gst: '27AAACN2082N1Z8',
+  gst: '',
   mob1: '9155944307',
   mob2: '',
   email: 'avrok.acs.services.24@gmail.com',
   logo: 'AVROK'
 };
+
+// Haryana GSTIN only (starts with 06). Typed by the owner and saved on this phone.
+const quotGSTIN_KEY = 'avrok_quot_gstin';
+const quotGSTIN_RE = /^06[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
+try{ const g = localStorage.getItem(quotGSTIN_KEY) || ''; if(quotGSTIN_RE.test(g)) quotCOMPANY.gst = g; }catch(e){}
+document.getElementById('qz-gstin').value = quotCOMPANY.gst;
+function quotSetGstin(input){
+  const g = input.value.replace(/\s+/g,'').toUpperCase();
+  if(g && !quotGSTIN_RE.test(g)){ alert('Enter the full 15-character Haryana GSTIN (it starts with 06).'); input.value = quotCOMPANY.gst; return; }
+  input.value = quotCOMPANY.gst = g;
+  try{ localStorage.setItem(quotGSTIN_KEY, g); }catch(e){}
+  quotRenderSlip();
+}
 
 // ---------------- Embedded Unicode font (subset) for selectable-text PDF ----------------
 const quotDEJAVU_REGULAR_B64 = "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";
@@ -5779,7 +5813,7 @@ function quotAddRow(particulars='', qty=1, rate='', amount=''){
   const tbody = document.getElementById('qz-itemsBody');
   const tr = document.createElement('tr');
   tr.innerHTML = `
-    <td><input type="text" class="qz-f-part" value="${particulars}" placeholder="Description of item / service" oninput="quotRenderSlip()"></td>
+    <td><input type="text" class="qz-f-part" value="${particulars}" placeholder="Service name" oninput="quotRenderSlip()"></td>
     <td><input type="text" inputmode="numeric" pattern="[0-9]*" class="qz-f-qty" value="${qty}" style="width:100%;" onfocus="this.select()" oninput="this.value=this.value.replace(/[^0-9]/g,''); quotCalcRow(this)"></td>
     <td><input type="text" inputmode="decimal" enterkeyhint="next" class="qz-f-rate" value="${rate}" style="width:100%;" oninput="this.value=this.value.replace(/[^0-9.]/g,''); quotCalcRow(this)" onkeydown="quotHandleRateEnter(event, this)"></td>
     <td><input type="text" class="qz-f-amt" value="${amount}" style="width:100%;" readonly></td>
@@ -5907,7 +5941,7 @@ function quotGenerateQuotationPDF(){
   }
   const rows = Array.from(document.querySelectorAll('#qz-itemsBody tr'));
   if(rows.length === 0 || !rows.some(tr => tr.querySelector('.qz-f-part').value.trim())){
-    alert('Please add at least one item.');
+    alert('Please add at least one service.');
     return;
   }
 
@@ -6201,9 +6235,9 @@ function quotDownloadPDF(){
     pdf.rect(MX, TBL_Y, CW, HEAD_H, 'F');
     pdf.setFont('DejaVuSans','bold'); pdf.setFontSize(8.5);
     setColor('text', COL_WHITE);
-    pdf.text('PARTICULARS', partX+PAD, TBL_Y+6);
+    pdf.text('SERVICE NAME', partX+PAD, TBL_Y+6);
     pdf.text('QTY.', qtyXc, TBL_Y+6, { align:'center' });
-    pdf.text('RATE', rateXr-PAD, TBL_Y+6, { align:'right' });
+    pdf.text('SERVICE FEE', rateXr-PAD, TBL_Y+6, { align:'right' });
     pdf.text('AMOUNT', amtXr-PAD, TBL_Y+6, { align:'right' });
 
     pdf.setFont('DejaVuSans','normal'); pdf.setFontSize(8.5);
@@ -6340,7 +6374,7 @@ function quotShareWhatsApp(){
   }
   const rows = Array.from(document.querySelectorAll('#qz-itemsBody tr'));
   if(rows.length === 0 || !rows.some(tr => tr.querySelector('.qz-f-part').value.trim())){
-    alert('Please add at least one item.');
+    alert('Please add at least one service.');
     return;
   }
 
