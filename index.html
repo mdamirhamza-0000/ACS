@@ -915,6 +915,23 @@
     return true;
   };
 
+  window.savePriceListToFirebase = function(data){
+    const user = fbAuth.currentUser;
+    if(user) set(ref(fbDb, 'users/' + user.uid + '/priceList'), data).catch(e => console.warn('Price list save failed:', e));
+  };
+  // The newer of the phone's and the cloud's list wins.
+  onAuthStateChanged(fbAuth, async user => {
+    if(!user) return;
+    try{
+      const cloud = (await get(ref(fbDb, 'users/' + user.uid + '/priceList'))).val();
+      const key = 'avrokPriceList_' + user.uid;
+      const local = JSON.parse(localStorage.getItem(key) || 'null');
+      if(cloud && (!local || (cloud.updatedAt || 0) >= (local.updatedAt || 0)))
+        localStorage.setItem(key, JSON.stringify({ items: cloud.items || [], updatedAt: cloud.updatedAt || 0 }));
+      else if(local) await set(ref(fbDb, 'users/' + user.uid + '/priceList'), local);
+    }catch(e){ console.warn('Price list sync failed:', e); }
+  });
+
   window.saveBillSeqToFirebase = function(year, n){
     const user = fbAuth.currentUser;
     if(!user || !n) return;
@@ -2415,6 +2432,7 @@
   <button class="drawer-item" onclick="closeDrawer(); openQuotationHistoryFromMenu();"><span class="icon ic-purple"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><circle cx="10" cy="15" r="2"/><path d="M14 17l3 3"/></svg></span> Quotation History (PDF)</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-green" style="font-size:20px;">✅</span> Employee Payments</button>
   <button class="drawer-item emp-only" onclick="closeDrawer(); window.openPayApprovals();"><span class="icon ic-red" style="font-size:20px;">💰</span> Collect Due Payment</button>
+  <button class="drawer-item" onclick="closeDrawer(); openPriceList();"><span class="icon ic-green" style="font-size:20px;">🏷️</span> Price List</button>
   <button class="drawer-item mgr-only" onclick="closeDrawer(); window.openEmpManager();"><span class="icon ic-blue" style="font-size:20px;"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 23c0-5 4-7.500 9-7.500s9 2.500 9 7.500z" fill="#1f5fbf"/><path d="M9.500 16l2.500 4 2.500-4z" fill="#f5a623"/><circle cx="12" cy="11" r="4.6" fill="#f2b98a"/><path d="M5 9.500C5 5 8 2.500 12 2.500s7 2.500 7 7z" fill="#ffc107"/><rect x="3.5" y="8.8" width="17" height="2" rx="1" fill="#e0a100"/><rect x="10.8" y="2" width="2.4" height="5" rx="1" fill="#ffd54f"/></svg></span><span>Manage Employees</span></button>
   <div class="drawer-recents-title">Recents</div>
   <div id="drawerRecentsList" class="drawer-recents-list"></div>
@@ -2776,6 +2794,114 @@
     <div id="prList"></div>
   </div>
 </div>
+<div id="priceOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:10000; padding:20px; overflow-y:auto;">
+  <div style="background:#fff; max-width:480px; margin:30px auto; border-radius:12px; padding:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="margin:0; color:#1a3e8c; font-size:18px;">Price List</h2>
+      <button type="button" onclick="closePriceList()" aria-label="Close" style="background:#e63946; color:#fff; border:none; border-radius:50%; width:34px; height:34px;">✕</button>
+    </div>
+    <input type="text" id="priceName" placeholder="Service name" style="width:100%; box-sizing:border-box; margin-bottom:8px;">
+    <input type="number" id="priceValue" inputmode="decimal" min="0" step="any" placeholder="Price (₹)" style="width:100%; box-sizing:border-box;">
+    <button type="button" id="priceSaveBtn" class="add-row-btn" onclick="savePriceEntry()" style="width:100%;">Add service</button>
+    <div id="priceRows"></div>
+  </div>
+</div>
+<div id="priceSuggest" style="display:none; position:absolute; z-index:9000; background:#fff; border:1px solid #1a3e8c; border-radius:8px; box-shadow:0 8px 20px rgba(0,0,0,.25); max-height:230px; overflow-y:auto; width:260px; max-width:90vw;"></div>
+<script>
+// ---------------- PRICE LIST: service name + price; picking one in a bill fills the rate ----------------
+let priceEditing = null;
+function priceKey(){ return 'avrokPriceList_' + ((window.currentFirebaseUser && window.currentFirebaseUser.uid) || 'local'); }
+function getPriceList(){
+  try{ const d = JSON.parse(localStorage.getItem(priceKey())); if(d && Array.isArray(d.items)) return d; }catch(e){}
+  return { items: [], updatedAt: 0 };
+}
+function setPriceList(items){
+  const data = { items: items.sort((a, b) => a.name.localeCompare(b.name)), updatedAt: Date.now() };
+  try{ localStorage.setItem(priceKey(), JSON.stringify(data)); }catch(e){ alert('Could not save on this phone.'); }
+  if(window.savePriceListToFirebase) window.savePriceListToFirebase(data);
+  renderPriceList();
+}
+function openPriceList(){ priceEditing = null; priceForm('', ''); renderPriceList(); document.getElementById('priceOverlay').style.display = 'block'; }
+function closePriceList(){ document.getElementById('priceOverlay').style.display = 'none'; }
+function priceForm(name, price){
+  document.getElementById('priceName').value = name;
+  document.getElementById('priceValue').value = price;
+  document.getElementById('priceSaveBtn').textContent = priceEditing === null ? 'Add service' : 'Save changes';
+}
+function savePriceEntry(){
+  const name = document.getElementById('priceName').value.trim();
+  const price = parseFloat(document.getElementById('priceValue').value);
+  if(!name){ alert('Enter the service name.'); return; }
+  if(!(price >= 0)){ alert('Enter the price.'); return; }
+  const same = n => n.toLowerCase() === name.toLowerCase();
+  const items = getPriceList().items.filter(x => x.name !== priceEditing && !same(x.name));
+  items.push({ name, price });
+  priceEditing = null;
+  priceForm('', '');
+  setPriceList(items);
+}
+function renderPriceList(){
+  const box = document.getElementById('priceRows');
+  const items = getPriceList().items;
+  box.innerHTML = items.length ? '' : '<p style="text-align:center; color:#777;">No services added yet.</p>';
+  items.forEach(x => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; gap:8px; align-items:center; padding:8px 0; border-top:1px solid #eee;';
+    const label = document.createElement('div');
+    label.style.cssText = 'flex:1; min-width:0; font-weight:700; overflow-wrap:anywhere;';
+    label.textContent = `${x.name} — ₹${x.price.toFixed(2)}`;
+    const button = (text, color, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = text; b.onclick = fn;
+      b.style.cssText = `background:${color}; color:#fff; border:none; border-radius:6px; padding:7px 10px; font-weight:700;`;
+      return b;
+    };
+    row.append(label,
+      button('Edit', '#1a3e8c', () => { priceEditing = x.name; priceForm(x.name, x.price); document.getElementById('priceOverlay').scrollTop = 0; }),
+      button('Delete', '#c62828', () => { if(confirm(`Delete "${x.name}" from the price list?`)) setPriceList(getPriceList().items.filter(y => y.name !== x.name)); }));
+    box.appendChild(row);
+  });
+}
+function hidePriceSuggest(){ document.getElementById('priceSuggest').style.display = 'none'; }
+function fillFromPrice(input, item){
+  input.value = item.name;
+  input.closest('tr').querySelector('.itemRate').value = item.price;
+  calcTotal();
+  hidePriceSuggest();
+}
+function showPriceSuggest(input){
+  const box = document.getElementById('priceSuggest');
+  const q = input.value.trim().toLowerCase();
+  const all = getPriceList().items;
+  const list = all.some(x => x.name.toLowerCase() === q) ? all : all.filter(x => x.name.toLowerCase().includes(q));
+  if(!list.length) return hidePriceSuggest();
+  box.innerHTML = '';
+  list.forEach(x => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `${x.name} — ₹${x.price}`;
+    b.style.cssText = 'display:block; width:100%; text-align:left; background:#fff; border:none; border-bottom:1px solid #eee; padding:11px 12px; font-size:14px;';
+    b.onmousedown = e => e.preventDefault(); // keep the keyboard and the list open while tapping
+    b.onclick = () => fillFromPrice(input, x);
+    box.appendChild(b);
+  });
+  const r = input.getBoundingClientRect();
+  box.style.display = 'block';
+  box.style.top = (r.bottom + window.scrollY + 4) + 'px';
+  box.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - box.offsetWidth - 8)) + 'px';
+}
+['focusin', 'input'].forEach(type => document.addEventListener(type, e => {
+  if(e.target.classList && e.target.classList.contains('itemName')) showPriceSuggest(e.target);
+}));
+document.addEventListener('focusout', e => {
+  if(!e.target.classList || !e.target.classList.contains('itemName')) return;
+  // a name typed in full picks up its price too
+  const hit = getPriceList().items.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+  const rate = e.target.closest('tr') && e.target.closest('tr').querySelector('.itemRate');
+  if(hit && rate && !(parseFloat(rate.value) > 0)) fillFromPrice(e.target, hit);
+  hidePriceSuggest();
+});
+</script>
 <div id="dueOverlay" style="display:none; position:fixed; inset:0; background:rgba(12,31,74,0.92); z-index:9998; padding:20px; padding-top:max(20px, env(safe-area-inset-top, 20px)); overflow-y:auto;">
   <div style="max-width:600px; margin:0 auto; background:#fff; border-radius:10px; padding:18px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
