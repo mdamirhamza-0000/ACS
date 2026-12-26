@@ -915,6 +915,17 @@
     return true;
   };
 
+  // Records kept per id under users/{uid}/{name} (quotations, expenses).
+  const cloudId = id => String(id).replace(/[.#$\[\]\/]/g, '_');
+  window.avrokCloudPut = function(name, id, record){
+    const user = fbAuth.currentUser;
+    if(user) set(ref(fbDb, 'users/' + user.uid + '/' + name + '/' + cloudId(id)), JSON.parse(JSON.stringify(record))).catch(e => console.warn(name + ' save failed:', e));
+  };
+  window.avrokCloudList = async function(name){
+    const user = fbAuth.currentUser;
+    if(!user) return null;
+    return Object.values((await get(ref(fbDb, 'users/' + user.uid + '/' + name))).val() || {});
+  };
   window.savePriceListToFirebase = function(data){
     const user = fbAuth.currentUser;
     if(user) set(ref(fbDb, 'users/' + user.uid + '/priceList'), data).catch(e => console.warn('Price list save failed:', e));
@@ -1246,6 +1257,52 @@
   .ai-fill-actions { display:flex; gap:8px; margin-top:8px; }
   .ai-fill-actions button { border:1px solid #1a3e8c; background:#fff; color:#1a3e8c; border-radius:6px; padding:6px 12px; font-weight:700; }
   #itemsTable td input.ai-check { border:2px solid #e63946; }
+  .db-chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .db-chips button { border:1px solid #c5d4f2; background:#fff; color:#1a3e8c; border-radius:16px; padding:6px 12px; font-weight:700; font-size:12.5px; }
+  .db-chips button.on { background:#1a3e8c; color:#fff; border-color:#1a3e8c; }
+  .db-tiles { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+    .db-tile { border:1px solid #dfe6f5; border-radius:12px; padding:10px; background:#f8faff; min-width:0; display:flex; flex-direction:column; justify-content:space-between; }
+  .db-tile span { font-size:11.5px; font-weight:700; color:#5a6478; }
+  .db-tile b { font-size:20px; overflow-wrap:anywhere; }
+  .db-tile small { font-size:11px; color:#777; }
+  .db-actions { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:8px; margin-bottom:14px; }
+  .db-actions button { border:1px solid #dfe6f5; background:#fff; border-radius:12px; padding:10px 4px; font-size:11.5px; font-weight:700; color:#14213d; }
+  .db-actions button span { display:block; font-size:20px; margin-bottom:3px; }
+  .db-card { border:1px solid #dfe6f5; border-radius:12px; padding:12px; margin-bottom:12px; }
+  .db-card h3 { margin:0 0 8px; font-size:14px; color:#1a3e8c; }
+  .db-empty { font-size:12.5px; color:#888; padding:4px 0; }
+  .db-line { font-size:12.5px; color:#444; padding:5px 0; overflow-wrap:anywhere; }
+  .db-row { border-top:1px solid #eef1f8; padding:8px 0; font-size:13px; }
+  .db-row > summary, .db-flat { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .db-row > summary { list-style:none; cursor:pointer; }
+  .db-row span { flex:1; min-width:0; font-weight:700; overflow-wrap:anywhere; }
+  .db-row b { text-align:right; }
+  .db-row small { display:block; font-weight:500; color:#777; font-size:11.5px; }
+  .db-acts { display:flex; gap:6px; }
+  .db-flat .db-acts:not(:empty) { flex-basis:100%; }
+  .db-acts a { text-decoration:none; border-radius:6px; padding:6px 12px; font-size:12px; font-weight:700; color:#fff; }
+  .db-wa { background:#1f9d4c; }
+  .db-call { background:#1a3e8c; }
+  .db-del { border:none; background:#fdecec; color:#c62828; border-radius:6px; width:28px; height:28px; }
+  .db-bar { margin-bottom:8px; font-size:12.5px; }
+  .db-bar div { display:flex; justify-content:space-between; gap:8px; }
+  .db-bar span { min-width:0; overflow-wrap:anywhere; }
+  .db-bar i { display:block; height:7px; border-radius:4px; background:#1a3e8c; margin-top:3px; }
+  .db-trend { display:flex; align-items:flex-end; gap:4px; }
+  .db-slot { flex:1; min-width:0; text-align:center; font-size:11px; color:#666; }
+  .db-cols { display:flex; justify-content:center; align-items:flex-end; gap:2px; height:120px; border-bottom:1px solid #dfe6f5; margin-bottom:3px; }
+  .db-col { flex:0 1 16px; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
+  .db-col i { width:100%; border-radius:3px 3px 0 0; }
+  .db-col em { font-style:normal; font-size:9px; writing-mode:vertical-rl; transform:rotate(180deg); margin-bottom:2px; }
+  .db-legend { font-size:11.5px; color:#555; margin-top:6px; }
+  .db-legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 8px; }
+  .db-progress { height:10px; border-radius:6px; background:#e6ecf7; overflow:hidden; }
+  .db-progress i { display:block; height:100%; background:#1f9d4c; }
+  .db-form { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .db-form input, .db-form select, .db-search { flex:1 1 130px; min-width:0; box-sizing:border-box; padding:9px; border:1px solid #cbd3e6; border-radius:8px; font-size:14px; }
+  .db-search { width:100%; margin-bottom:6px; }
+  .db-form button { border:none; background:#1a3e8c; color:#fff; border-radius:8px; padding:9px 14px; font-weight:700; }
+  .db-expform button { flex:1 1 100%; }
   .add-row-btn {
     margin-top: 10px;
     background: #1a3e8c;
@@ -1987,6 +2044,21 @@
   #qz-itemsTable td { padding:6px; border-bottom:1px solid #eee; }
   #qz-itemsTable td input { padding:6px 8px; font-size:13px; }
   #qz-itemsTable td input[readonly] { background:#f3f3f3; color:#555; font-weight:700; }
+  /* Quotation rows are laid out like bill rows: the name on its own line, then Qty, Fee and Amount. */
+  #qz-itemsTable, #qz-itemsTable tbody { display:block; }
+  #qz-itemsTable thead { display:none; }
+  #qz-itemsTable tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.4fr) auto; gap:6px 8px; align-items:end; padding:10px 0; border-bottom:1px solid #f0d9e8; }
+  #qz-itemsTable tbody td { display:block; padding:0; border:none; min-width:0; }
+  #qz-itemsTable td input { width:100%; box-sizing:border-box; }
+  #qz-itemsTable td:nth-child(1) { grid-area:1 / 1 / 2 / 4; }
+  #qz-itemsTable td:nth-child(5) { grid-area:1 / 4; align-self:center; }
+  #qz-itemsTable td:nth-child(2) { grid-area:2 / 1; }
+  #qz-itemsTable td:nth-child(3) { grid-area:2 / 2; }
+  #qz-itemsTable td:nth-child(4) { grid-area:2 / 3 / 3 / 5; }
+  #qz-itemsTable td:nth-child(2)::before { content:'Qty'; }
+  #qz-itemsTable td:nth-child(3)::before { content:'Service Fee (₹)'; }
+  #qz-itemsTable td:nth-child(4)::before { content:'Amount (₹)'; }
+  #qz-itemsTable td:nth-child(n+2):nth-child(-n+4)::before { font-size:11px; font-weight:700; color:#666; }
   .qz-rm-btn { background:#e63946; color:#fff; border:none; border-radius:5px; padding:6px 10px; cursor:pointer; font-size:12px; }
   .qz-add-row-btn { margin-top:10px; background:#0d5c8f; color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:13px; }
   .qz-total-preview { text-align:right; font-size:15px; font-weight:800; margin-top:10px; }
@@ -2286,6 +2358,7 @@
 <script src="avrok-show.js"></script>
 <script src="avrok-update.js"></script>
 <script src="avrok-ai-fill.js" defer></script>
+<script src="avrok-dashboard.js" defer></script>
 <script>
 /* Pichli baar jis role se login kiya tha, app dobara kholne par seedha wahi khule (is session mein sirf ek baar). */
 (function(){ try{
@@ -2443,15 +2516,15 @@
         <div class="app-banner-sub">Service, Maintenance &amp; Repair of Air Conditioners</div>
       </div>
     </div>
-    <button class="topbar-new-btn" onclick="newBillCreate(true)" aria-label="New bill" title="New bill"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg></button>
+    <button class="topbar-new-btn" onclick="avrokTopNew()" aria-label="New" title="New"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg></button>
   </div>
 
   <div id="billFormView">
   <div class="panel">
     <div id="docModeToggle" style="display:flex; gap:10px; margin-bottom:16px;">
-      <button type="button" id="billModeBtn" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#1a3e8c; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
       <button type="button" id="quotationModeBtn" onclick="window.setDocMode && window.setDocMode('quotation')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Quotation Generator</button>
-      <button type="button" id="ordersModeBtn" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Service Orders<span class="ord-badge" style="display:none"></span></button>
+      <button type="button" id="billModeBtn" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#1a3e8c; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
+      <button type="button" id="ordersModeBtn" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Dashboard<span class="ord-badge" style="display:none"></span></button>
     </div>
     <h2>Customer &amp; Bill Details</h2>
     <div class="grid2">
@@ -2570,11 +2643,12 @@
   <div id="ordersFormView">
   <div class="panel">
     <div id="docModeToggle3" style="display:flex; gap:10px; margin-bottom:16px;">
-      <button type="button" id="billModeBtn3" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
       <button type="button" id="quotationModeBtn3" onclick="window.setDocMode && window.setDocMode('quotation')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Quotation Generator</button>
-      <button type="button" id="ordersModeBtn3" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#1a3e8c; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Service Orders<span class="ord-badge" style="display:none"></span></button>
+      <button type="button" id="billModeBtn3" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
+      <button type="button" id="ordersModeBtn3" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#1a3e8c; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Dashboard<span class="ord-badge" style="display:none"></span></button>
     </div>
-    <h2>Service Orders</h2>
+    <div id="dashBody"></div>
+    <h2 id="dashOrdersTitle">Service Orders</h2>
     <div class="ord-sub">Orders sent by customers from avrok-acs.kesug.com. Tap an order to see the customer's details.</div>
     <div id="ordersLocked" class="ord-lock" style="display:none"></div>
     <div id="ordersBody" style="display:none">
@@ -2591,9 +2665,9 @@
   <!-- ============ COMPANY DETAILS (fixed) ============ -->
   <div class="qz-panel">
     <div id="docModeToggle2" style="display:flex; gap:10px; margin-bottom:16px;">
-      <button type="button" id="billModeBtn2" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
       <button type="button" id="quotationModeBtn2" onclick="window.setDocMode && window.setDocMode('quotation')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#1a3e8c; color:#fff; font-weight:700; font-size:13px; cursor:pointer;">Quotation Generator</button>
-      <button type="button" id="ordersModeBtn2" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Service Orders<span class="ord-badge" style="display:none"></span></button>
+      <button type="button" id="billModeBtn2" onclick="window.setDocMode && window.setDocMode('bill')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Bill Generator</button>
+      <button type="button" id="ordersModeBtn2" onclick="window.setDocMode && window.setDocMode('orders')" style="flex:1; padding:11px 4px; border-radius:10px; border:2px solid #1a3e8c; background:#fff; color:#1a3e8c; font-weight:700; font-size:13px; cursor:pointer;">Dashboard<span class="ord-badge" style="display:none"></span></button>
     </div>
     <h1 style="margin-bottom:16px;">Quotation <span>Generator</span></h1>
     <h2>Your Company Details</h2>
@@ -2616,7 +2690,14 @@
       <div class="qz-field"><label>Customer / Party Name (M/s)</label><input type="text" id="qz-custName" value=""></div>
       <div class="qz-field"><label>Customer Address</label><input type="text" id="qz-custAddr" value=""></div>
       <div class="qz-field"><label>Customer Mobile (for WhatsApp share)</label><input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="10" id="qz-custMobile" placeholder="10-digit number"></div>
+      <div class="qz-field"><label>Product</label><input type="text" id="qz-product" placeholder="e.g. Split AC" oninput="quotRenderSlip()"></div>
+      <div class="qz-field"><label>Model</label><input type="text" id="qz-model" placeholder="Model number" oninput="quotRenderSlip()"></div>
     </div>
+  </div>
+
+  <div class="qz-panel">
+    <h2>Work Details (optional)</h2>
+    <div class="qz-field"><label>Work description (what will be done)</label><textarea id="qz-workDesc" rows="3" style="width:100%; box-sizing:border-box;" placeholder="e.g. Gas filling, drain pipe cleaning, PCB repair..."></textarea></div>
   </div>
 
   <!-- ============ PHOTOS ============ -->
@@ -2633,15 +2714,37 @@
 
   <!-- ============ ITEMS ============ -->
   <div class="qz-panel">
-    <h2>Services</h2>
+    <div class="svc-head">
+      <h2>Service Name &amp; Service Fee</h2>
+      <button type="button" class="ai-fill-btn" onclick="avrokAiFill('quote')" aria-label="Fill from a handwritten list with AI" title="Fill from a handwritten list with AI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3c.7 5 2.8 7.1 7.8 7.8-5 .7-7.1 2.8-7.8 7.8-.7-5-2.8-7.1-7.8-7.8C8.2 10.1 10.3 8 11 3Z"/></svg>AI</button>
+    </div>
+    <div id="qz-aiFillBox" class="ai-fill-box" style="display:none">
+      <div id="qz-aiFillStatus"></div>
+      <pre id="qz-aiFillLive"></pre>
+      <div class="ai-fill-actions"><button type="button" id="qz-aiFillStop">Stop</button><button type="button" id="qz-aiFillUndo">Undo</button><button type="button" id="qz-aiFillClose">Close</button></div>
+    </div>
     <table id="qz-itemsTable">
       <thead>
-        <tr><th style="width:34%;">Service Name</th><th style="width:14%;">Qty</th><th style="width:20%;">Service Fee</th><th style="width:22%;">Amount</th></tr>
+        <tr><th style="width:34%;">Service Name</th><th style="width:14%;">Qty</th><th style="width:20%;">Service Fee</th><th style="width:22%;">Amount</th><th style="width:10%;"></th></tr>
       </thead>
       <tbody id="qz-itemsBody"></tbody>
     </table>
     <button class="qz-add-row-btn" onclick="quotAddRow()">+ Add Service</button>
+    <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px; margin-top:10px; font-weight:700;">
+      <label for="qz-discount">Discount (₹)</label>
+      <input type="number" id="qz-discount" inputmode="decimal" min="0" step="any" placeholder="0" oninput="quotUpdateTotal(); quotRenderSlip()" style="width:130px;">
+    </div>
+    <div id="qz-subTotalLine" style="display:none; text-align:right; font-size:13px; margin-top:6px; color:#555;"></div>
     <div class="qz-total-preview">Total: ₹<span id="qz-liveTotal">0.00</span></div>
+    <div style="border:1px solid #dde3ee; border-radius:8px; padding:12px; background:#fafcff; margin-top:10px;">
+      <label for="qz-advance" style="display:block; font-weight:700; margin-bottom:6px;">Advance received (₹)</label>
+      <input type="number" id="qz-advance" inputmode="decimal" min="0" step="any" placeholder="0" oninput="quotUpdateTotal(); quotRenderSlip()" style="width:100%; box-sizing:border-box;">
+      <label for="qz-payMode" style="display:block; font-weight:700; margin:10px 0 6px;">Payment mode</label>
+      <select id="qz-payMode" onchange="quotRenderSlip()" style="width:100%; box-sizing:border-box; padding:9px;"><option value="Cash">Cash</option><option value="UPI">UPI (PhonePe / GPay / Paytm)</option><option value="Bank Transfer">Bank Transfer</option><option value="Card">Card</option></select>
+      <div style="margin-top:8px; font-weight:700; color:#c62828;">Balance: ₹ <span id="qz-balance">0.00</span></div>
+    </div>
+    <button type="button" class="qz-add-row-btn" style="margin-top:10px;" onclick="quotToBill()">🧾 Make Bill from this Quotation</button>
+    <button type="button" class="qz-add-row-btn" style="margin-top:10px;" onclick="quotNew()">➕ New Quotation</button>
   </div>
 
   <!-- ============ OUTPUT SLIP ============ -->
@@ -2692,6 +2795,7 @@
             <div class="qz-row"><span class="qz-lbl">M/s.</span><span class="qz-val" id="qz-outCustName"></span></div>
             <div class="qz-row"><span class="qz-lbl">Address:</span><span class="qz-val" id="qz-outCustAddr"></span></div>
             <div class="qz-row" id="qz-outMobRow"><span class="qz-lbl">Mobile:</span><span class="qz-val" id="qz-outCustMobile" style="font-size:16px; font-weight:800;"></span></div>
+            <div class="qz-row"><span class="qz-lbl">Product:</span><span class="qz-val" id="qz-outProduct"></span></div>
           </div>
         </div>
         <div class="qz-s-itemswrap">
@@ -2703,7 +2807,8 @@
         </div>
         <div style="border-top:2px solid #7a1656; margin:6px 0 0;"></div>
         <table class="qz-s-items qz-s-total-table">
-          <tr class="qz-s-totalrow"><td colspan="3" style="text-align:right;">Total Amount</td><td class="qz-s-col-amt" id="qz-outTotal"></td></tr>
+          <tr class="qz-s-totalrow"><td colspan="3" style="text-align:right;" id="qz-outTotalLabel">Total Amount</td><td class="qz-s-col-amt" id="qz-outTotal"></td></tr>
+          <tbody id="qz-outExtra"></tbody>
         </table>
         </div>
         <div class="qz-s-amtwords">Amount in Words: <span id="qz-outAmountWords"></span></div>
@@ -2830,10 +2935,13 @@ function renderPriceList(){
   });
 }
 function hidePriceSuggest(){ document.getElementById('priceSuggest').style.display = 'none'; }
+const isServiceInput = el => el.classList && (el.classList.contains('itemName') || el.classList.contains('qz-f-part'));
+const feeInput = input => input.closest('tr') && input.closest('tr').querySelector('.itemRate, .qz-f-rate');
 function fillFromPrice(input, item){
   input.value = item.name;
-  input.closest('tr').querySelector('.itemRate').value = item.price;
-  calcTotal();
+  const rate = feeInput(input);
+  rate.value = item.price;
+  if(rate.classList.contains('qz-f-rate')) quotCalcRow(rate); else calcTotal();
   hidePriceSuggest();
 }
 function showPriceSuggest(input){
@@ -2858,13 +2966,13 @@ function showPriceSuggest(input){
   box.style.left = Math.max(8, Math.min(r.left + window.scrollX, window.innerWidth - box.offsetWidth - 8)) + 'px';
 }
 ['focusin', 'input'].forEach(type => document.addEventListener(type, e => {
-  if(e.target.classList && e.target.classList.contains('itemName')) showPriceSuggest(e.target);
+  if(isServiceInput(e.target)) showPriceSuggest(e.target);
 }));
 document.addEventListener('focusout', e => {
-  if(!e.target.classList || !e.target.classList.contains('itemName')) return;
+  if(!isServiceInput(e.target)) return;
   // a name typed in full picks up its price too
   const hit = getPriceList().items.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-  const rate = e.target.closest('tr') && e.target.closest('tr').querySelector('.itemRate');
+  const rate = feeInput(e.target);
   if(hit && rate && !(parseFloat(rate.value) > 0)) fillFromPrice(e.target, hit);
   hidePriceSuggest();
 });
@@ -5715,6 +5823,7 @@ function quotAddRow(particulars='', qty=1, rate='', amount=''){
     <td><input type="text" inputmode="numeric" pattern="[0-9]*" class="qz-f-qty" value="${qty}" style="width:100%;" onfocus="this.select()" oninput="this.value=this.value.replace(/[^0-9]/g,''); quotCalcRow(this)"></td>
     <td><input type="text" inputmode="decimal" enterkeyhint="next" class="qz-f-rate" value="${rate}" style="width:100%;" oninput="this.value=this.value.replace(/[^0-9.]/g,''); quotCalcRow(this)" onkeydown="quotHandleRateEnter(event, this)"></td>
     <td><input type="text" class="qz-f-amt" value="${amount}" style="width:100%;" readonly></td>
+    <td><button type="button" class="rm-btn" aria-label="Remove service" onclick="quotRemoveRow(this)">✕</button></td>
   `;
   tbody.appendChild(tr);
   quotUpdateTotal();
@@ -5742,14 +5851,79 @@ function quotCalcRow(el){
   quotUpdateTotal();
   quotRenderSlip();
 }
+// Subtotal, discount, amount to pay, advance and balance of the quotation on screen.
+function quotMoney(){
+  let sub = 0;
+  document.querySelectorAll('#qz-itemsBody tr').forEach(tr=>{ sub += parseFloat(tr.querySelector('.qz-f-amt').value) || 0; });
+  const read = id => { const n = parseFloat(document.getElementById(id).value); return n > 0 ? n : 0; };
+  const discount = read('qz-discount'), advance = read('qz-advance');
+  const net = billBalance(sub, discount);
+  return { sub, discount, net, advance, balance: billBalance(net, advance) };
+}
+function quotMoneyError(){
+  const m = quotMoney();
+  if(m.net < 0) return 'Discount cannot be more than the quotation total.';
+  if(m.balance < 0) return 'Advance cannot be more than the amount to pay.';
+  return '';
+}
 function quotUpdateTotal(){
-  let total = 0;
-  document.querySelectorAll('#qz-itemsBody tr').forEach(tr=>{
-    const amt = parseFloat(tr.querySelector('.qz-f-amt').value) || 0;
-    total += amt;
+  const m = quotMoney();
+  document.getElementById('qz-liveTotal').textContent = m.net.toFixed(2);
+  document.getElementById('qz-balance').textContent = m.balance.toFixed(2);
+  const line = document.getElementById('qz-subTotalLine');
+  line.style.display = m.discount ? 'block' : 'none';
+  line.textContent = `Subtotal ₹${m.sub.toFixed(2)} − Discount ₹${m.discount.toFixed(2)}`;
+  return m.net;
+}
+function quotRemoveRow(btn){
+  btn.closest('tr').remove();
+  if(!document.querySelector('#qz-itemsBody tr')) quotAddRow();
+  quotUpdateTotal();
+  quotRenderSlip();
+}
+// A clean form with the next quotation number.
+function quotClearForm(){
+  ['qz-custName','qz-custAddr','qz-custMobile','qz-product','qz-model','qz-workDesc','qz-discount','qz-advance'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('qz-payMode').value = 'Cash';
+  document.getElementById('qz-itemsBody').innerHTML = '';
+  clearQuotPhotos();
+  window.quotReceiverSig = null;
+  quotAddRow();
+}
+function quotNew(skipConfirm){
+  if(!skipConfirm && !confirm('Create a new quotation? All fields currently filled in the form will be cleared (history will remain safe).')) return;
+  if(window.avrokAiStop) window.avrokAiStop();
+  quotClearForm();
+  quotGenerateNextQNo();
+  quotRenderSlip();
+  window.scrollTo(0,0);
+}
+// Carries the quotation over to the Bill Generator.
+function quotToBill(){
+  const items = quotReadItemsFromForm().filter(i => i.part.trim());
+  if(!items.length){ alert('Please add at least one service.'); return; }
+  const bad = quotMoneyError(); if(bad){ alert(bad); return; }
+  if(!confirm('Make a bill from this quotation? Anything now in the bill form will be replaced.')) return;
+  const val = id => document.getElementById(id).value;
+  const m = quotMoney();
+  newBillCreate(true);
+  [['custName','qz-custName'],['custMobile','qz-custMobile'],['custAddr','qz-custAddr'],['product','qz-product'],['model','qz-model'],['workDesc','qz-workDesc'],['discount','qz-discount']]
+    .forEach(([to, from]) => { document.getElementById(to).value = val(from); });
+  items.forEach((it, i) => {
+    if(i) addRow();
+    const tr = document.getElementById('itemsBody').lastElementChild;
+    tr.querySelector('.itemName').value = it.part;
+    tr.querySelector('.itemQty').value = it.qty || 1;
+    tr.querySelector('.itemRate').value = it.rate || 0;
   });
-  document.getElementById('qz-liveTotal').textContent = total.toFixed(2);
-  return total;
+  calcTotal();
+  if(m.advance){
+    document.getElementById('paidAmount').value = m.advance;
+    document.getElementById('payMode').value = val('qz-payMode');
+    document.getElementById('payBox').style.display = 'block';
+    calcTotal();
+  }
+  setDocMode('bill');
 }
 quotAddRow();
 
@@ -5780,6 +5954,14 @@ function quotNumberToWordsIndian(num){
   if(thousand) parts.push(threeDigit(thousand) + ' Thousand');
   if(hundred) parts.push(threeDigit(hundred));
   return parts.join(' ');
+}
+
+// Lines shown around the total when there is a discount or an advance.
+function quotExtraRows(m){
+  const rows = [];
+  if(m.discount) rows.push(['Subtotal', '₹' + m.sub.toFixed(2)], ['Discount', '−₹' + m.discount.toFixed(2)]);
+  if(m.advance) rows.push(['Advance (' + document.getElementById('qz-payMode').value + ')', '₹' + m.advance.toFixed(2)], ['Balance', '₹' + m.balance.toFixed(2)]);
+  return rows;
 }
 
 // ---------------- Live-render the styled slip (no validation, updates as you type) ----------------
@@ -5820,6 +6002,17 @@ function quotRenderSlip(){
     row.innerHTML = `<td class="qz-s-col-part">${part}</td><td class="qz-s-col-qty">${qty}</td><td class="qz-s-col-rate">₹${rate.toFixed(2)}</td><td class="qz-s-col-amt">₹${amt.toFixed(2)}</td>`;
     outBody.appendChild(row);
   });
+  const m = quotMoney();
+  total = m.net;
+  const extra = document.getElementById('qz-outExtra');
+  extra.innerHTML = '';
+  quotExtraRows(m).forEach(([label, value]) => {
+    const tr = extra.insertRow(); tr.className = 'qz-s-totalrow';
+    const a = tr.insertCell(); a.colSpan = 3; a.style.textAlign = 'right'; a.textContent = label;
+    const b = tr.insertCell(); b.className = 'qz-s-col-amt'; b.textContent = value;
+  });
+  document.getElementById('qz-outProduct').textContent = [document.getElementById('qz-product').value, document.getElementById('qz-model').value].filter(Boolean).join(' · ');
+  document.getElementById('qz-outTotalLabel').textContent = m.discount ? 'Net Total' : 'Total Amount';
   document.getElementById('qz-outTotal').textContent = '₹' + total.toFixed(2);
   document.getElementById('qz-outAmountWords').textContent = total > 0 ? ('Rupees ' + quotNumberToWordsIndian(total) + ' Only') : '';
   return total;
@@ -5842,6 +6035,7 @@ function quotGenerateQuotationPDF(){
     alert('Please add at least one service.');
     return;
   }
+  const bad = quotMoneyError(); if(bad){ alert(bad); return; }
 
   const total = quotRenderSlip();
   quotDownloadPDF();
@@ -6122,7 +6316,15 @@ function quotDownloadPDF(){
     pdf.text(custMobile || '-', MX+mobW, mobLineY);
     pdf.setFontSize(9.5);
 
-    const PARTY_H = 27 + addrExtra;
+    const prodText = [document.getElementById('qz-product').value, document.getElementById('qz-model').value].filter(Boolean).join(' · ');
+    if(prodText){
+      pdf.setFont('DejaVuSans','bold'); setColor('text', COL_MAROON);
+      pdf.text('Product:', MX, mobLineY+7);
+      const prW = pdf.getTextWidth('Product:  ');
+      pdf.setFont('DejaVuSans','normal'); setColor('text', COL_MIDGRAY);
+      pdf.text(pdf.splitTextToSize(prodText, CW - prW)[0], MX+prW, mobLineY+7);
+    }
+    const PARTY_H = 27 + addrExtra + (prodText ? 7 : 0);
     setColor('draw', [238,238,238]); pdf.setLineWidth(0.2);
     pdf.line(MX, PARTY_Y+PARTY_H, PAGE_W-MX, PARTY_Y+PARTY_H);
 
@@ -6165,16 +6367,26 @@ function quotDownloadPDF(){
     const itemsBottomY = rowY;
 
     // ================= TOTAL ROW =================
-    const totalY = Math.max(itemsBottomY + 4, 232);
+    const money = quotMoney();
+    const extraRows = quotExtraRows(money);
+    const extraH = extraRows.length * 6;
+    let totalY = Math.max(itemsBottomY + 4, 232 - extraH);
+    // no room left for the total and the signatures: carry them to a new page
+    if(totalY + 10 + extraH > 243){ pdf.addPage(); totalY = 20; }
     setColor('fill', COL_BG_LIGHT);
-    pdf.rect(MX, totalY, CW, 10, 'F');
+    pdf.rect(MX, totalY, CW, 10 + extraH, 'F');
     setColor('draw', COL_MAROON); pdf.setLineWidth(0.7);
     pdf.line(MX, totalY, PAGE_W-MX, totalY);
     pdf.setFont('DejaVuSans','bold'); pdf.setFontSize(10.5);
     setColor('text', COL_MAROON);
-    pdf.text('Total Amount', rateXr-PAD, totalY+7, { align:'right' });
-    pdf.text(rupee(total), amtXr-PAD, totalY+7, { align:'right' });
-    const totalBottom = totalY + 10;
+    pdf.text(money.discount ? 'Net Total' : 'Total Amount', rateXr-PAD, totalY+7, { align:'right' });
+    pdf.text(rupee(money.net), amtXr-PAD, totalY+7, { align:'right' });
+    pdf.setFontSize(8.5); setColor('text', COL_MIDGRAY);
+    extraRows.forEach(([label, value], i) => {
+      pdf.text(label, rateXr-PAD, totalY+13+i*6, { align:'right' });
+      pdf.text(value, amtXr-PAD, totalY+13+i*6, { align:'right' });
+    });
+    const totalBottom = totalY + 10 + extraH;
 
     // ================= AMOUNT IN WORDS =================
     setColor('draw', COL_BORDER); pdf.setLineWidth(0.2);
@@ -6225,6 +6437,7 @@ function quotDownloadPDF(){
     pdf.text('1. No warranty on general service. Manufacturer warranty applies to new parts only.', MX, footerBottom+9);
     pdf.text('2. Any extra work/parts found during service will be charged separately.', MX, footerBottom+12.5);
 
+    appendQuotWorkPage(pdf, qNo);
     appendQuotPhotosPage(pdf, qNo);
     // Same path as the bill: opens the PDF after it is made (Median app and browser)
     downloadPDF(pdf, `${pdfSafeName(custName) || 'Customer'}_${quotFileSafeNo(qNo)}.pdf`, true);
@@ -6232,6 +6445,16 @@ function quotDownloadPDF(){
     console.error('PDF generation failed:', err);
     alert('Something went wrong while generating the PDF. Please try again.');
   }
+}
+function appendQuotWorkPage(pdf, qNo){
+  const text = document.getElementById('qz-workDesc').value.trim();
+  if(!text) return;
+  pdf.addPage();
+  pdf.setTextColor(122,22,86); pdf.setFont('DejaVuSans','bold'); pdf.setFontSize(14);
+  pdf.text('WORK DETAILS', 105, 20, { align:'center' });
+  pdf.setTextColor(42,42,42); pdf.setFont('DejaVuSans','normal'); pdf.setFontSize(10);
+  pdf.text('Quotation No. ' + qNo, 14, 32);
+  pdf.text(pdf.splitTextToSize(text, 182), 14, 42);
 }
 function quotBuildWhatsAppMessage(){
   const custName = document.getElementById('qz-custName').value.trim() || 'Customer';
@@ -6255,6 +6478,7 @@ function quotBuildWhatsAppMessage(){
     englishLines.push(`${i+1}. ${it.name} - ${it.amount}`);
   });
   englishLines.push('');
+  quotExtraRows(quotMoney()).forEach(([label, value]) => englishLines.push(`${label}: ${value}`));
   englishLines.push(`Total Amount: ${total}`);
   englishLines.push('');
   englishLines.push(`Thank you for taking service from AVROK AC SERVICE.`);
@@ -6276,6 +6500,7 @@ function quotShareWhatsApp(){
     return;
   }
 
+  const bad = quotMoneyError(); if(bad){ alert(bad); return; }
   const mobile = document.getElementById('qz-custMobile').value.trim();
   quotRenderSlip();
 
@@ -6293,8 +6518,7 @@ function quotShareWhatsApp(){
 // ---------------- UPI Payment QR ----------------
 const quotUPI_ID = '9155944307@ybl';
 function quotGenerateUPIQR(){
-  const rawTotal = (document.getElementById('qz-outTotal').textContent || document.getElementById('qz-liveTotal').textContent || '0').replace(/[^\d.]/g,'');
-  const total = parseFloat(rawTotal) || 0;
+  const total = Math.max(0, quotMoney().balance);
   const qNo = document.getElementById('qz-qNo').value;
   const upiUrl = `upi://pay?pa=${encodeURIComponent(quotUPI_ID)}&pn=${encodeURIComponent(quotCOMPANY.name)}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Quotation '+qNo)}`;
 
@@ -6440,12 +6664,19 @@ function quotSaveToHistory(total){
       custAddr: document.getElementById('qz-custAddr').value.trim(),
       total: total.toFixed(2),
       items: quotReadItemsFromForm(),
+      product: document.getElementById('qz-product').value.trim(),
+      model: document.getElementById('qz-model').value.trim(),
+      workDesc: document.getElementById('qz-workDesc').value.trim(),
+      discount: quotMoney().discount,
+      advance: quotMoney().advance,
+      payMode: document.getElementById('qz-payMode').value,
       savedAt: Date.now()
     };
     history = history.filter(r => r.qNo !== record.qNo);
     history.unshift(record);
     history = history.slice(0, 200);
     localStorage.setItem(key, JSON.stringify(history));
+    if(window.avrokCloudPut) window.avrokCloudPut('quotes', record.qNo, record);
     if(typeof renderDrawerRecents === 'function') renderDrawerRecents();
   }catch(e){
     console.warn('Quotation history storage not available:', e);
@@ -6485,6 +6716,10 @@ function quotLoadForm(d){
   document.getElementById('qz-custName').value = d.custName || '';
   document.getElementById('qz-custAddr').value = d.custAddr || '';
   document.getElementById('qz-custMobile').value = d.custMobile || '';
+  ['product','model','workDesc'].forEach(k => { document.getElementById('qz-' + k).value = d[k] || ''; });
+  document.getElementById('qz-discount').value = d.discount || '';
+  document.getElementById('qz-advance').value = d.advance || '';
+  document.getElementById('qz-payMode').value = d.payMode || 'Cash';
   document.getElementById('qz-itemsBody').innerHTML = '';
   const items = d.items || [];
   if(items.length === 0){
@@ -6513,6 +6748,7 @@ function quotHistoryPdf(qNo){
     custMobile: document.getElementById('qz-custMobile').value,
     items: quotReadItemsFromForm()
   };
+  ['product','model','workDesc','discount','advance','payMode'].forEach(k => { snap[k] = document.getElementById('qz-' + k).value; });
   const savedPhotos = window.quotPhotos;
   try{
     quotLiveDateISO = rec.date || quotLiveDateISO;
@@ -6528,18 +6764,38 @@ function quotHistoryPdf(qNo){
     quotUpdateLiveClock();
   }
 }
+// Puts a saved quotation back on the form to change it or make its bill.
+function quotOpenRecord(qNo){
+  const rec = (quotGetHistory() || []).find(r => r.qNo === qNo);
+  if(!rec || !rec.items || !rec.items.length){ alert('This entry has no saved services.'); return; }
+  quotLoadForm(rec);
+  quotUpdateTotal();
+  quotRenderSlip();
+  closeQuotationHistory();
+  setDocMode('quotation');
+}
 function closeQuotationHistory(){
   document.getElementById('quotHistoryOverlay').style.display = 'none';
 }
 function quotRenderHistoryOverlay(){
-  const history = quotGetHistory();
+  let history = quotGetHistory();
   const listEl = document.getElementById('quotHistoryList');
+  let search = document.getElementById('quotHistorySearch');
+  if(!search){
+    search = document.createElement('input');
+    search.id = 'quotHistorySearch'; search.type = 'search'; search.placeholder = 'Search name, mobile or number';
+    search.style.cssText = 'width:100%; box-sizing:border-box; padding:10px; margin-bottom:10px; border:1px solid #ccc; border-radius:8px; flex:0 0 auto;';
+    search.oninput = () => quotRenderHistoryOverlay();
+    listEl.parentNode.insertBefore(search, listEl);
+  }
+  const q = search.value.trim().toLowerCase();
+  if(history && q) history = history.filter(r => [r.qNo, r.custName, r.custMobile].join(' ').toLowerCase().includes(q));
   if(history === null){
     listEl.innerHTML = '<p style="text-align:center; color:#e63946; padding:20px;">Storage is not available in this environment. This feature will only work when the file is opened in a real browser or APK.</p>';
     return;
   }
   if(history.length === 0){
-    listEl.innerHTML = '<p style="text-align:center; color:#777; padding:20px;">No quotation has been generated yet.</p>';
+    listEl.innerHTML = '<p style="text-align:center; color:#777; padding:20px;">' + (q ? 'Nothing matches your search.' : 'No quotation has been generated yet.') + '</p>';
     return;
   }
   listEl.innerHTML = history.map((r) => `
@@ -6548,6 +6804,7 @@ function quotRenderHistoryOverlay(){
         <span>Quotation No. ${r.qNo}</span>
         <span style="display:flex; align-items:center; gap:8px;">
           <span>₹${r.total}</span>
+          <button onclick="quotOpenRecord('${r.qNo}')" style="background:#7a1656; color:#fff; border:none; border-radius:6px; height:26px; padding:0 8px; font-size:12px; font-weight:700; cursor:pointer;">Open</button>
           <button onclick="quotHistoryPdf('${r.qNo}')" title="Download PDF" style="background:#1a3e8c; color:#fff; border:none; border-radius:6px; height:26px; padding:0 8px; font-size:12px; font-weight:700; cursor:pointer; flex-shrink:0;">PDF</button>
           <button onclick="quotDeleteHistoryRecord('${r.qNo}')" style="background:#e63946; color:#fff; border:none; border-radius:6px; width:26px; height:26px; font-size:13px; cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center;"><svg class="pro-icon history-trash-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 15H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>
         </span>
@@ -6564,15 +6821,22 @@ function quotDeleteHistoryRecord(qNo){
   let history = quotGetHistory() || [];
   history = history.filter(r => r.qNo !== qNo);
   try{ localStorage.setItem(key, JSON.stringify(history)); }catch(e){}
+  if(window.avrokCloudPut) window.avrokCloudPut('quotes', qNo, { qNo, deleted: true, savedAt: Date.now() });
   quotRenderHistoryOverlay();
 }
 function quotClearHistory(){
   if(!confirm('Are you sure you want to delete the entire quotation history? This cannot be undone.')) return;
+  if(window.avrokCloudPut) (quotGetHistory() || []).forEach(r => window.avrokCloudPut('quotes', r.qNo, { qNo: r.qNo, deleted: true, savedAt: Date.now() }));
   try{ localStorage.removeItem(quotGetHistoryStorageKey()); }catch(e){}
   quotRenderHistoryOverlay();
 }
 
 // ---------------- Bill / Quotation / Service Orders mode switch (same app banner, same page) ----------------
+function avrokTopNew(){
+  if(window.currentDocMode === 'quotation'){ quotNew(true); return; }
+  newBillCreate(true);
+  setDocMode('bill');
+}
 function setDocMode(mode){
   const views = { bill: 'billFormView', quotation: 'quotationFormView', orders: 'ordersFormView' };
   const btnIds = { bill: ['billModeBtn','billModeBtn2','billModeBtn3'], quotation: ['quotationModeBtn','quotationModeBtn2','quotationModeBtn3'], orders: ['ordersModeBtn','ordersModeBtn2','ordersModeBtn3'] };
@@ -6585,7 +6849,7 @@ function setDocMode(mode){
     btnIds[k].forEach(id => { const b = document.getElementById(id); if(b) b.setAttribute('style', k === mode ? activeStyle : inactiveStyle); });
   });
   if(mode === 'quotation' && typeof quotRenderSlip === 'function') quotRenderSlip();
-  if(mode === 'orders') ordersLoad();
+  if(mode === 'orders'){ ordersLoad(); if(window.avrokDashboard) window.avrokDashboard(); }
   window.currentDocMode = mode;
   window.scrollTo(0,0);
 }
@@ -6668,6 +6932,7 @@ function ordersRender(){
   const count = (st) => ordersCache.filter(o => (o.status || 'new') === st).length;
   if(cnt) cnt.textContent = !total ? '' : total + ' order' + (total > 1 ? 's' : '') + (emp ? ' • ' + count('assigned') + ' karne baaki' : ' • ' + count('new') + ' new • ' + count('completed') + ' approve baaki');
   ordUpdateBadge();
+  if(window.avrokDashboardOrders) window.avrokDashboardOrders();
   const top = emp ? '' : ordersHistoryHtml();
   if(!total){ list.innerHTML = top + '<div class="ord-empty">' + (emp ? 'No service assigned to you yet.<br>It appears here when the manager transfers one.' : 'No service orders yet.<br>Orders sent from avrok-acs.kesug.com will appear here.') + '</div>'; return; }
   list.innerHTML = top + ordersCache.map(o => {

@@ -2,7 +2,25 @@
 // Uses the owner's own Gemini key (hamburger menu > Gemini API Key); the photo goes straight to Google.
 (function(){
   const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
-  const $ = id => document.getElementById(id);
+  const el = id => document.getElementById(id);
+  // The two forms that can be filled. `box` is the prefix of the status box ids.
+  const FORMS = {
+    bill: { box: '', body: 'itemsBody', name: '.itemName', qty: '.itemQty', fee: '.itemRate',
+      add: () => addRow(), total: () => calcTotal(), remove: tr => removeRow(tr.querySelector('.rm-btn')) },
+    quote: { box: 'qz-', body: 'qz-itemsBody', name: '.qz-f-part', qty: '.qz-f-qty', fee: '.qz-f-rate',
+      add: () => quotAddRow(), total: () => { quotUpdateTotal(); quotRenderSlip(); }, remove: tr => quotRemoveRow(tr.querySelector('.rm-btn')) }
+  };
+  let form = FORMS.bill;
+  const $ = id => el(form.box + id);
+  const rowsOf = () => [...el(form.body).querySelectorAll('tr')];
+  const setRow = (tr, name, qty, fee) => {
+    tr.querySelector(form.name).value = name;
+    tr.querySelector(form.qty).value = qty;
+    const rate = tr.querySelector(form.fee);
+    rate.value = fee;
+    const amount = tr.querySelector('.qz-f-amt');
+    if(amount) amount.value = (qty * (fee || 0)).toFixed(2);
+  };
   let ctrl = null;
   let added = []; // rows put in by the last scan, for Undo
 
@@ -45,34 +63,29 @@
     const known = getPriceList().items.find(x => x.name.toLowerCase() === cells[0].toLowerCase());
     let fee = number(cells[2]);
     if(!(fee > 0)) fee = known ? known.price : 0;
-    let tr = [...document.querySelectorAll('#itemsBody tr')].find(r =>
-      !r.querySelector('.itemName').value.trim() && !(parseFloat(r.querySelector('.itemRate').value) > 0));
+    let tr = rowsOf().find(r => !r.querySelector(form.name).value.trim() && !(parseFloat(r.querySelector(form.fee).value) > 0));
     const reused = !!tr;
-    if(!tr){ addRow(); tr = $('itemsBody').lastElementChild; }
-    tr.querySelector('.itemName').value = known ? known.name : cells[0];
-    tr.querySelector('.itemQty').value = qty;
-    const rate = tr.querySelector('.itemRate');
-    rate.value = fee;
+    if(!tr){ form.add(); tr = el(form.body).lastElementChild; }
+    setRow(tr, known ? known.name : cells[0], qty, fee || (form === FORMS.bill ? 0 : ''));
     if(!fee){
+      const rate = tr.querySelector(form.fee);
       rate.classList.add('ai-check');
       rate.addEventListener('input', () => rate.classList.remove('ai-check'), { once: true });
     }
     added.push({ tr, reused });
-    calcTotal();
+    form.total();
   }
 
   function undo(){
     added.forEach(({ tr, reused }) => {
       if(!tr.isConnected) return;
-      if(reused && document.querySelectorAll('#itemsBody tr').length === 1){
-        tr.querySelector('.itemName').value = '';
-        tr.querySelector('.itemQty').value = 1;
-        tr.querySelector('.itemRate').value = 0;
-        tr.querySelector('.itemRate').classList.remove('ai-check');
-        calcTotal();
-      } else removeRow(tr.querySelector('.rm-btn'));
+      if(reused && rowsOf().length === 1){
+        setRow(tr, '', 1, form === FORMS.bill ? 0 : '');
+        tr.querySelector(form.fee).classList.remove('ai-check');
+        form.total();
+      } else form.remove(tr);
     });
-    if(!document.querySelector('#itemsBody tr')) addRow();
+    if(!rowsOf().length) form.add();
     added = [];
     $('aiFillUndo').style.display = 'none';
     $('aiFillStatus').textContent = 'Removed the services added by AI.';
@@ -158,7 +171,7 @@
       });
       if(mine !== ctrl) return;
       take(true);
-      const missing = added.filter(a => a.tr.querySelector('.itemRate.ai-check')).length;
+      const missing = added.filter(a => a.tr.querySelector('.ai-check')).length;
       status.textContent = added.length
         ? '✅ ' + added.length + ' services added in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s. Please check them before making the bill.'
           + (missing ? ' Enter the fee where the box is red (' + missing + ').' : '')
@@ -188,18 +201,22 @@
     $('aiFillBox').style.display = 'none';
   };
 
-  window.avrokAiFill = function(){
+  window.avrokAiFill = function(which){
     if(ctrl) return; // already reading a photo
+    if(form !== (FORMS[which] || FORMS.bill)){ added = []; $('aiFillBox').style.display = 'none'; }
+    form = FORMS[which] || FORMS.bill;
     if(!getAiKey()){
       alert('First paste your Gemini API key. It is needed only once.');
       openAiChat(); openAiSettings();
       return;
     }
-    $('aiFillInput').value = '';
-    $('aiFillInput').click();
+    el('aiFillInput').value = '';
+    el('aiFillInput').click();
   };
-  $('aiFillInput').addEventListener('change', e => { const f = e.target.files[0]; if(f) scan(f); });
-  $('aiFillStop').onclick = () => ctrl && ctrl.abort();
-  $('aiFillUndo').onclick = undo;
-  $('aiFillClose').onclick = () => { if(ctrl) ctrl.abort(); $('aiFillBox').style.display = 'none'; };
+  el('aiFillInput').addEventListener('change', e => { const f = e.target.files[0]; if(f) scan(f); });
+  Object.values(FORMS).forEach(f => {
+    el(f.box + 'aiFillStop').onclick = () => ctrl && ctrl.abort();
+    el(f.box + 'aiFillUndo').onclick = undo;
+    el(f.box + 'aiFillClose').onclick = () => { if(ctrl) ctrl.abort(); el(f.box + 'aiFillBox').style.display = 'none'; };
+  });
 })();
