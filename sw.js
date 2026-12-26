@@ -3,7 +3,7 @@
 // fallback when the phone is offline. Cross-origin requests (Firebase, CDNs)
 // are never touched.
 const CACHE = 'avrok-shell-v2';
-const SHELL = ['/', '/pdf-viewer.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const SHELL = ['/', '/pdf-viewer.html', '/avrok-update.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

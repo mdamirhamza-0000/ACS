@@ -1,7 +1,14 @@
 name: Build Android Debug APK
 
+# Runs only when the Android (native) code changes. A new release makes installed
+# apps offer an update; web changes reach the app through Vercel without one.
 on:
   push:
+    branches: [main]
+    paths:
+      - 'android-lite/**'
+      - 'android/keystore/**'
+      - '.github/workflows/android-debug-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -27,6 +34,8 @@ jobs:
       - name: Build debug APK
         run: ./gradlew -p ../android-lite assembleDebug
         working-directory: android
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -42,8 +51,9 @@ jobs:
         run: |
           APK=$(find android-lite/app/build/outputs/apk -name '*.apk' | head -n 1)
           cp "$APK" AVROK-ACS.apk
+          NOTES=$(git log -1 --pretty=%s)
+          gh release create "build-${{ github.run_number }}" AVROK-ACS.apk \
+            --title "AVROK ACS build ${{ github.run_number }}" --notes "$NOTES" --latest
+          # Keep the old fixed download link working.
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest AVROK-ACS.apk \
-            --title "AVROK ACS (latest APK)" \
-            --notes "Latest debug APK. Opens https://avrok-acs-electrician.vercel.app" \
-            --latest
+          gh release create latest AVROK-ACS.apk --title "AVROK ACS (latest APK)" --notes "$NOTES" --latest=false

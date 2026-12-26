@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Message;
+import android.provider.Settings;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.WindowInsets;
@@ -37,12 +38,17 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private static final String HOST = "avrok-acs-electrician.vercel.app";
     private static final String HOME = "https://" + HOST + "/";
     private static final String FOLDER = "AVROK AC Service";
+    private static final String APK_PREFIX = "https://github.com/mdamirhamza-0000/ACS/releases/download/";
+    private volatile boolean updating;
     private static final int PICK_FILE = 1, SIGN_IN = 2, LOCATION = 3;
 
     /* Sends every "download" link (bill PDF, images, text) to the native saver. */
@@ -146,6 +152,7 @@ public class MainActivity extends Activity {
             }
         });
         if (state == null || web.restoreState(state) == null) web.loadUrl(HOME);
+        UpdateChecker.init(this);
     }
 
     private static void setup(WebSettings s) {
@@ -175,6 +182,33 @@ public class MainActivity extends Activity {
                                 .requestIdToken(webClientId).requestEmail().build());
                 client.signOut().addOnCompleteListener(t -> startActivityForResult(client.getSignInIntent(), SIGN_IN));
             });
+        }
+
+        @JavascriptInterface
+        public int appBuild() {
+            return UpdateChecker.myBuild(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void installUpdate(String url) {
+            if (url == null || !url.startsWith(APK_PREFIX)) {
+                updateState("failed", 0);
+                return;
+            }
+            if (!getPackageManager().canRequestPackageInstalls()) {
+                runOnUiThread(() -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName())));
+                    } catch (Exception ignored) {
+                    }
+                });
+                updateState("permission", 0);
+                return;
+            }
+            if (updating) return;
+            updating = true;
+            new Thread(() -> downloadUpdate(url)).start();
         }
 
         /* Opens the phone's share sheet (WhatsApp, mail...) with the file attached. */
@@ -214,6 +248,49 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not save the file", Toast.LENGTH_LONG).show());
             }
         }
+    }
+
+    /* Downloads the new APK and opens Android's installer. Progress goes back to the page. */
+    private void downloadUpdate(String url) {
+        try {
+            File dir = new File(getCacheDir(), "updates");
+            dir.mkdirs();
+            File out = new File(dir, "update.apk");
+            HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(30000);
+            con.setRequestProperty("User-Agent", "avrok-acs-app");
+            if (con.getResponseCode() != 200) throw new Exception("http " + con.getResponseCode());
+            long total = con.getContentLengthLong(), done = 0, last = 0;
+            try (InputStream in = con.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    os.write(buf, 0, n);
+                    done += n;
+                    if (System.currentTimeMillis() - last > 250) {
+                        last = System.currentTimeMillis();
+                        updateState("progress", total > 0 ? (int) (done * 100 / total) : 0);
+                    }
+                }
+            }
+            if (total > 0 && done != total) throw new Exception("incomplete");
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".share", out);
+            Intent install = new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            updateState("ready", 100);
+            runOnUiThread(() -> startActivity(install));
+        } catch (Exception e) {
+            updateState("failed", 0);
+        } finally {
+            updating = false;
+        }
+    }
+
+    private void updateState(String state, int percent) {
+        runOnUiThread(() -> web.evaluateJavascript(
+                "window.__avrokUpdate&&window.__avrokUpdate('" + state + "'," + percent + ")", null));
     }
 
     private static String safeName(String name) {
