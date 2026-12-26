@@ -2,6 +2,7 @@ package co.avrok.acs.lite;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -25,6 +26,8 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import androidx.core.content.FileProvider;
+
 import com.google.android.gms.auth.api.signin.GoogleSignIn;
 import com.google.android.gms.auth.api.signin.GoogleSignInClient;
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
@@ -32,11 +35,14 @@ import com.google.android.gms.common.api.ApiException;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     private static final String HOST = "avrok-acs-electrician.vercel.app";
     private static final String HOME = "https://" + HOST + "/";
+    private static final String FOLDER = "AVROK AC Service";
     private static final int PICK_FILE = 1, SIGN_IN = 2, LOCATION = 3;
 
     /* Sends every "download" link (bill PDF, images, text) to the native saver. */
@@ -171,31 +177,47 @@ public class MainActivity extends Activity {
             });
         }
 
+        /* Opens the phone's share sheet (WhatsApp, mail...) with the file attached. */
+        @JavascriptInterface
+        public void shareFile(String base64, String name, String mime) {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                dir.mkdirs();
+                File file = new File(dir, safeName(name));
+                try (OutputStream out = new FileOutputStream(file)) {
+                    out.write(Base64.decode(base64, Base64.DEFAULT));
+                }
+                Uri uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".share", file);
+                Intent send = new Intent(Intent.ACTION_SEND).setType(mime)
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri(name, uri));
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, "Share PDF")));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not share the file", Toast.LENGTH_LONG).show());
+            }
+        }
+
         @JavascriptInterface
         public void saveFile(String base64, String name, String mime) {
             try {
                 ContentValues v = new ContentValues();
-                v.put(MediaStore.Downloads.DISPLAY_NAME, name.replaceAll("[\\\\/:*?\"<>|]", "-"));
+                v.put(MediaStore.Downloads.DISPLAY_NAME, safeName(name));
                 v.put(MediaStore.Downloads.MIME_TYPE, mime);
-                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
                 Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
                     out.write(Base64.decode(base64, Base64.DEFAULT));
                 }
-                runOnUiThread(() -> {
-                    Toast.makeText(MainActivity.this, "Saved to Downloads", Toast.LENGTH_SHORT).show();
-                    if (mime.equals("application/pdf")) {
-                        try {
-                            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-                        } catch (Exception ignored) {
-                        }
-                    }
-                });
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "Saved to Downloads/" + FOLDER, Toast.LENGTH_LONG).show());
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(MainActivity.this, "Could not save the file", Toast.LENGTH_LONG).show());
             }
         }
+    }
+
+    private static String safeName(String name) {
+        return name.replaceAll("[\\\\/:*?\"<>|]", "-");
     }
 
     @Override

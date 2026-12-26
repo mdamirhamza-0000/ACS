@@ -2,8 +2,8 @@
 // Network-first, so a new deploy always shows up; the cached copy is only a
 // fallback when the phone is offline. Cross-origin requests (Firebase, CDNs)
 // are never touched.
-const CACHE = 'avrok-shell-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'avrok-shell-v2';
+const SHELL = ['/', '/pdf-viewer.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

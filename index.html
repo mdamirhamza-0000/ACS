@@ -4478,17 +4478,107 @@ function redownloadBill(idx){
 // restrictive WebView wrappers may still block ANY programmatic download,
 // in which case a proper native/Capacitor rebuild is the only real fix.
 
-function downloadPDF(pdf, filename, openFile = true){
-  // AVROK Android app: hand the PDF to the app with a plain "application/pdf"
-  // type, which is what makes it open straight after saving. (jsPDF's data URI
-  // carries an extra ";filename=..." in its type, so the app did not open it.)
+// ---------------- IN-APP PDF VIEWER (pdf-viewer.html) ----------------
+// Every PDF the app shows opens here; Share and Save are buttons inside it.
+let pdfView = null; // { blob, name, url, el }
+
+function openPdfViewer(blob, filename){
+  removePdfViewer();
+  const url = URL.createObjectURL(blob);
+  const el = document.createElement('iframe');
+  el.id = 'pdfViewerFrame';
+  el.title = 'PDF viewer';
+  el.allow = 'web-share; screen-wake-lock; clipboard-write';
+  el.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; border:0; z-index:2147483000; background:#0A0F1E;';
+  el.src = `/pdf-viewer.html?f=${encodeURIComponent(url)}&t=${encodeURIComponent(filename)}&n=${encodeURIComponent(filename)}`;
+  pdfView = { blob, name: filename, url, el };
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  history.pushState({ avrokPdf: 1 }, '');
+  document.body.appendChild(el);
+}
+
+function removePdfViewer(){
+  if(!pdfView) return;
+  const v = pdfView; pdfView = null;
+  v.el.remove();
+  URL.revokeObjectURL(v.url);
+}
+
+// Back arrow inside the viewer: step back over its own menus and our entry.
+window.avrokClosePdf = function(layers){
+  history.go(-((layers || 0) + 1));
+  setTimeout(removePdfViewer, 500);
+};
+// Phone back button. Registered first so the app's own back handling is skipped.
+window.addEventListener('popstate', e => {
+  if(!pdfView) return;
+  e.stopImmediatePropagation();
+  removePdfViewer();
+});
+
+function viewerToast(text){
+  try { pdfView.el.contentWindow.avrokToast(text); } catch(e){}
+}
+
+function blobToBase64(blob){
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+
+window.avrokSavePdf = async function(){
+  if(!pdfView) return;
+  const { blob, name, url } = pdfView;
   try {
-    if (openFile && window.AvrokNative && window.AvrokNative.saveFile){
-      window.AvrokNative.saveFile(pdf.output('datauristring').split(',')[1], filename, 'application/pdf');
+    if(window.AvrokNative && window.AvrokNative.saveFile){
+      window.AvrokNative.saveFile(await blobToBase64(blob), name, 'application/pdf');
+      return; // the app shows where it was saved
+    }
+    if(window.median && window.median.share && window.median.share.downloadFile){
+      window.median.share.downloadFile({ url: url, open: false, filename: name });
       return;
     }
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    viewerToast('Saved to Downloads');
   } catch(e){
-    console.warn('App PDF save failed, falling back:', e);
+    console.warn('PDF save failed:', e);
+    viewerToast('Could not save the PDF');
+  }
+};
+
+window.avrokSharePdf = async function(){
+  if(!pdfView) return;
+  const { blob, name } = pdfView;
+  try {
+    if(window.AvrokNative && window.AvrokNative.shareFile){
+      window.AvrokNative.shareFile(await blobToBase64(blob), name, 'application/pdf');
+      return;
+    }
+    const file = new File([blob], name, { type: 'application/pdf' });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file] });
+      return;
+    }
+    viewerToast(window.AvrokNative ? 'Update the app to share' : 'Sharing is not supported here. Use Save PDF.');
+  } catch(e){
+    if(!e || e.name !== 'AbortError') viewerToast('Could not share the PDF');
+  }
+};
+
+function downloadPDF(pdf, filename, openFile = true){
+  // Viewing: show it in the app's own viewer. openFile is false for the
+  // WhatsApp flows, which save the file without opening anything.
+  if(openFile){
+    openPdfViewer(pdf.output('blob'), filename);
+    return;
   }
   // Prefer Median's own native download bridge when running inside the
   // Median-wrapped app. Unlike a plain <a download> click (which the

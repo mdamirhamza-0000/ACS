@@ -6,8 +6,8 @@ android {
         applicationId 'co.avrok.acs'   // same id and key, so it installs over the old app and Google login keeps working
         minSdk 29
         targetSdk 36
-        versionCode 20
-        versionName '2.0'
+        versionCode 21
+        versionName '2.1'
     }
     signingConfigs {
         debug {
@@ -22,4 +22,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-dependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:21.3.0'
+    implementation 'androidx.core:core:1.13.1'
+}
