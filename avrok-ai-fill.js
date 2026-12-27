@@ -61,16 +61,17 @@
 
   // "@name | Ravi": fills an empty customer field
   function addPerson(line){
-    const m = line.match(/^[\s\-*•`]*@\s*(name|mobile|address|product|model)\s*\|\s*(.*)$/i);
+    const m = line.match(/^[\s\-*•`]*@?\s*(?:customer[ _]*)?(name|mobile|phone|address|add|product|model)\s*[|:]\s*(.*)$/i);
     if(!m) return false;
-    const key = m[1].toLowerCase();
+    const key = { phone: 'mobile', add: 'address' }[m[1].toLowerCase()] || m[1].toLowerCase();
     let value = m[2].replace(/[`*]/g, '').trim();
     if(key === 'mobile') value = value.replace(/\D/g, '').slice(-10);
     const input = el(form.who[key]);
-    if(value && input && !input.value.trim()){
+    if(value && input && input.value.trim() !== value){
+      const before = input.value;
       input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      people.push({ input, value });
+      people.push({ input, value, before });
     }
     return true;
   }
@@ -104,8 +105,8 @@
   }
 
   function undo(){
-    people.forEach(({ input, value }) => {
-      if(input.value === value){ input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
+    people.forEach(({ input, value, before }) => {
+      if(input.value === value){ input.value = before; input.dispatchEvent(new Event('input', { bubbles: true })); }
     });
     people = [];
     added.forEach(({ tr, reused }) => {
@@ -228,6 +229,114 @@
     }
   }
 
+  // ---------------- PHOTO SOURCE: CAMERA / GALLERY / FILE ----------------
+  function layer(css){
+    const d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;' + css;
+    document.body.appendChild(d);
+    return d;
+  }
+  function button(text, css, onclick){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.onclick = onclick;
+    b.style.cssText = 'display:block;width:100%;padding:14px;margin:0;border:0;border-radius:12px;font-size:16px;font-weight:700;' + css;
+    return b;
+  }
+  function pickFrom(source){
+    const input = el('aiFillInput');
+    input.value = '';
+    if(source === 'camera') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture');
+    // tells the Android app which screen to open
+    if(window.AvrokNative && AvrokNative.setPickSource) AvrokNative.setPickSource(source);
+    input.click();
+  }
+  function chooseSource(){
+    const back = layer('background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;');
+    const sheet = document.createElement('div');
+    sheet.style.cssText = 'width:100%;max-width:480px;background:#fff;border-radius:18px 18px 0 0;padding:14px;display:grid;gap:10px;';
+    [['📷 Camera', 'camera'], ['🖼️ Gallery', 'gallery'], ['📁 File', 'file']].forEach(([text, source]) =>
+      sheet.appendChild(button(text, 'background:#1a3e8c;color:#fff;', () => { back.remove(); pickFrom(source); })));
+    sheet.appendChild(button('Cancel', 'background:#eef1f8;color:#14234d;', () => back.remove()));
+    back.onclick = e => { if(e.target === back) back.remove(); };
+    back.appendChild(sheet);
+  }
+
+  // ---------------- CROP: 4 corner + 4 side points ----------------
+  function crop(file){
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(file);
+      const back = layer('background:#000;display:flex;flex-direction:column;touch-action:none;');
+      const stage = document.createElement('div');
+      stage.style.cssText = 'flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden;';
+      const frame = document.createElement('div');
+      frame.style.cssText = 'position:relative;line-height:0;';
+      const img = document.createElement('img');
+      img.alt = 'Photo to crop';
+      img.draggable = false;
+      const box = document.createElement('div');
+      box.id = 'aiCropBox';
+      box.style.cssText = 'position:absolute;border:2px solid #e53935;box-shadow:0 0 0 2000px rgba(0,0,0,.5);box-sizing:border-box;cursor:move;touch-action:none;';
+      ['nw','n','ne','e','se','s','sw','w'].forEach(side => {
+        const dot = document.createElement('i');
+        dot.dataset.side = side;
+        const x = side.includes('w') ? '0%' : side.includes('e') ? '100%' : '50%';
+        const y = side.includes('n') ? '0%' : side.includes('s') ? '100%' : '50%';
+        dot.style.cssText = 'position:absolute;left:' + x + ';top:' + y + ';width:36px;height:36px;margin:-18px 0 0 -18px;touch-action:none;'
+          + 'background:radial-gradient(circle,#e53935 0 9px,#fff 10px 11px,transparent 12px);';
+        box.appendChild(dot);
+      });
+      // the box as fractions of the photo
+      let l = 0.04, t = 0.04, r = 0.96, b = 0.96, drag = null;
+      const draw = () => Object.assign(box.style, { left: l * 100 + '%', top: t * 100 + '%', width: (r - l) * 100 + '%', height: (b - t) * 100 + '%' });
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      box.onpointerdown = e => {
+        e.preventDefault();
+        box.setPointerCapture(e.pointerId);
+        drag = { side: e.target.dataset.side || '', x: e.clientX, y: e.clientY, l, t, r, b };
+      };
+      box.onpointermove = e => {
+        if(!drag) return;
+        const dx = (e.clientX - drag.x) / img.clientWidth, dy = (e.clientY - drag.y) / img.clientHeight;
+        const s = drag.side;
+        if(!s){
+          l = clamp(drag.l + dx, 0, 1 - (drag.r - drag.l)); r = l + drag.r - drag.l;
+          t = clamp(drag.t + dy, 0, 1 - (drag.b - drag.t)); b = t + drag.b - drag.t;
+        } else {
+          if(s.includes('w')) l = clamp(drag.l + dx, 0, r - 0.08);
+          if(s.includes('e')) r = clamp(drag.r + dx, l + 0.08, 1);
+          if(s.includes('n')) t = clamp(drag.t + dy, 0, b - 0.08);
+          if(s.includes('s')) b = clamp(drag.b + dy, t + 0.08, 1);
+        }
+        draw();
+      };
+      box.onpointerup = box.onpointercancel = () => { drag = null; };
+      const finish = result => { back.remove(); URL.revokeObjectURL(url); resolve(result); };
+      const done = () => {
+        const sw = Math.max(1, Math.round((r - l) * img.naturalWidth)), sh = Math.max(1, Math.round((b - t) * img.naturalHeight));
+        const k = Math.min(1, 1600 / Math.max(sw, sh));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+        c.getContext('2d').drawImage(img, l * img.naturalWidth, t * img.naturalHeight, sw, sh, 0, 0, c.width, c.height);
+        c.toBlob(blob => finish(blob || file), 'image/jpeg', 0.92);
+      };
+      const bar = document.createElement('div');
+      bar.style.cssText = 'display:flex;gap:10px;padding:12px;';
+      bar.append(button('Cancel', 'background:#333;color:#fff;', () => finish(null)), button('✔ Crop', 'background:#e53935;color:#fff;', done));
+      img.onload = () => {
+        const k = Math.min((stage.clientWidth - 36) / img.naturalWidth, (stage.clientHeight - 36) / img.naturalHeight);
+        img.style.width = img.naturalWidth * k + 'px';
+        img.style.height = img.naturalHeight * k + 'px';
+        frame.appendChild(box);
+        draw();
+      };
+      img.onerror = () => finish(file); // scan() then shows the "could not be opened" message
+      frame.appendChild(img);
+      stage.appendChild(frame);
+      back.append(stage, bar);
+      img.src = url;
+    });
+  }
+
   // a new bill must not receive the old bill's list
   window.avrokAiStop = function(){
     if(ctrl){ ctrl.abort(); ctrl = null; }
@@ -245,10 +354,13 @@
       openAiChat(); openAiSettings();
       return;
     }
-    el('aiFillInput').value = '';
-    el('aiFillInput').click();
+    chooseSource();
   };
-  el('aiFillInput').addEventListener('change', e => { const f = e.target.files[0]; if(f) scan(f); });
+  el('aiFillInput').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    const picture = f && await crop(f);
+    if(picture) scan(picture);
+  });
   Object.values(FORMS).forEach(f => {
     el(f.box + 'aiFillStop').onclick = () => ctrl && ctrl.abort();
     el(f.box + 'aiFillUndo').onclick = undo;

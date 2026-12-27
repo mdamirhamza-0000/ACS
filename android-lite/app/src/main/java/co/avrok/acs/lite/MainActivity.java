@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
     private static final String FOLDER = "AVROK COOLING SYSTEM";
     private static final String APK_PREFIX = "https://github.com/mdamirhamza-0000/ACS/releases/download/";
     private volatile boolean updating;
+    private volatile String pickSource; // "camera", "gallery" or "file", set by the page for its next file chooser
+    private Uri cameraUri;
     private static final int PICK_FILE = 1, SIGN_IN = 2, LOCATION = 3;
 
     /* Sends every "download" link (bill PDF, images, text) to the native saver. */
@@ -129,8 +131,11 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
+                String source = pickSource;
+                pickSource = null;
+                cameraUri = null;
                 try {
-                    startActivityForResult(params.createIntent(), PICK_FILE);
+                    startActivityForResult(pickIntent(source, params), PICK_FILE);
                 } catch (Exception e) {
                     fileCallback = null;
                     return false;
@@ -155,6 +160,28 @@ public class MainActivity extends Activity {
         UpdateChecker.init(this);
     }
 
+    private Intent pickIntent(String source, WebChromeClient.FileChooserParams params) throws Exception {
+        if ("camera".equals(source)) {
+            File dir = new File(getCacheDir(), "camera");
+            dir.mkdirs();
+            cameraUri = FileProvider.getUriForFile(this, getPackageName() + ".share", new File(dir, "photo.jpg"));
+            Intent shot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    .putExtra(MediaStore.EXTRA_OUTPUT, cameraUri)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            shot.setClipData(ClipData.newRawUri("photo", cameraUri));
+            return shot;
+        }
+        if ("gallery".equals(source)) {
+            return android.os.Build.VERSION.SDK_INT >= 33
+                    ? new Intent(MediaStore.ACTION_PICK_IMAGES)
+                    : new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        }
+        if ("file".equals(source)) {
+            return new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        }
+        return params.createIntent();
+    }
+
     private static void setup(WebSettings s) {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -174,6 +201,11 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void setPickSource(String source) {
+            pickSource = source;
+        }
+
         @JavascriptInterface
         public void googleSignIn(String webClientId) {
             runOnUiThread(() -> {
@@ -301,7 +333,11 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (code == PICK_FILE && fileCallback != null) {
-            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            // The camera writes into our file and may return no data.
+            fileCallback.onReceiveValue(cameraUri != null
+                    ? (result == RESULT_OK ? new Uri[]{cameraUri} : null)
+                    : WebChromeClient.FileChooserParams.parseResult(result, data));
+            cameraUri = null;
             fileCallback = null;
         } else if (code == SIGN_IN) {
             JSONObject json = new JSONObject();
