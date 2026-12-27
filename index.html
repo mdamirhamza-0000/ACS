@@ -3661,6 +3661,21 @@ function appendWorkPhotosPage(pdf, billNo){
   pdf.text('AVROK COOLING SYSTEM', 105, 290, { align: 'center' });
 }
 
+// A long bill must never be cut (total, stamp and signatures are at the bottom).
+// It is shrunk to fit one A4 page; a very long one gets a taller page instead,
+// so that the text stays readable.
+function billImagePdf(jsPDF, imgData, canvas){
+  let w = 190, h = canvas.height * w / canvas.width, pageH = 297;
+  if(h > 277){
+    const k = 277 / h;
+    if(k >= 0.7){ w *= k; h = 277; }
+    else pageH = h + 20;
+  }
+  const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: pageH === 297 ? 'a4' : [210, pageH], compress: true });
+  pdf.addImage(imgData, 'JPEG', (210 - w) / 2, 10, w, h, undefined, 'FAST');
+  return pdf;
+}
+
 function generateBill(openFile = true){
   const problem = paymentError();
   if(problem){ alert(problem); return Promise.reject(new Error(problem)); }
@@ -3767,11 +3782,7 @@ function generateBill(openFile = true){
     el.style.left = '-9999px';
     const imgData = canvas.toDataURL('image/jpeg', 0.8);
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
-    const pageWidth = 210;
-    const imgWidth = pageWidth - 20;
-    const imgHeight = canvas.height * imgWidth / canvas.width;
-    pdf.addImage(imgData, 'JPEG', 10, 10, imgWidth, imgHeight, undefined, 'FAST');
+    const pdf = billImagePdf(jsPDF, imgData, canvas);
     const filename = buildBillFilename(currentSno, `${nowParts.date}, ${nowParts.time}`, document.getElementById('custName').value);
     appendWorkPhotosPage(pdf, currentSno);
     downloadPDF(pdf, filename, openFile);
@@ -4529,11 +4540,7 @@ function redownloadBill(idx){
     el.style.left = '-9999px';
     const imgData = canvas.toDataURL('image/jpeg', 0.8);
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
-    const pageWidth = 210;
-    const imgWidth = pageWidth - 20;
-    const imgHeight = canvas.height * imgWidth / canvas.width;
-    pdf.addImage(imgData, 'JPEG', 10, 10, imgWidth, imgHeight, undefined, 'FAST');
+    const pdf = billImagePdf(jsPDF, imgData, canvas);
     downloadPDF(pdf, buildBillFilename(rec.billNo, rec.dateTime, rec.custName));
   });
 }
