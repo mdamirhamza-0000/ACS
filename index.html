@@ -1476,7 +1476,7 @@
   .inv-phone svg, .inv-mail svg { flex: 0 0 auto; }
   .inv-titlebar { position: absolute; left: 328px; top: 71px; width: 189px; height: 26px; line-height: 21px; text-align: center; background: #101f4a; border: 2px solid #c6a25a; border-radius: 13px; color: #fff; font-size: 13px; font-weight: 700; }
   .inv-tagline { height: 23px; line-height: 22px; text-align: center; background: linear-gradient(90deg, #f0a51c, #f8c040 50%, #f0a51c); font-weight: 800; font-size: 13px; margin-bottom: 7px; }
-  .inv-services { display: flex; gap: 6px; margin-bottom: 8px; }
+  .inv-services { display: block; width: 100%; height: auto; margin-bottom: 8px; }
   .inv-service { flex: 1 1 auto; height: 25px; line-height: 22px; white-space: nowrap; border: 1px solid #d3d6e0; border-radius: 6px; text-align: center; font-size: 10px; font-weight: 700; padding: 0 3px; }
   .inv-service .ic { vertical-align: middle; margin-right: 3px; }
   .inv-address { height: 25px; line-height: 24px; text-align: center; background: #101f4a; color: #fff; border-radius: 13px; font-size: 13.5px; font-weight: 500; margin-bottom: 38px; }
@@ -3138,16 +3138,9 @@ theme isn't affected. downloadQR() captures this instead of the plain QR. -->
     <div class="inv-mail"><svg viewBox="0 0 20 14" width="19" height="13" aria-hidden="true"><rect width="20" height="14" rx="2" fill="#2b8fd8"/><path d="M1.500 2l8.500 6.500L18.500 2" fill="none" stroke="#fff" stroke-width="1.800"/></svg><span>Email: avrokcoolingsystem@gmail.com</span></div>
     <div class="inv-titlebar" id="p_title">BILL / CASH MEMO</div>
   </div>
-  <div class="inv-tagline">REPAIRING - INSTALLATION - MAINTENANCE SERVICE CENTER</div>
+  <div class="inv-tagline">AC INSTALLATION - REPAIRING - MAINTENANCE SERVICE CENTER</div>
 
-  <div class="inv-services">
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="5" y="11" width="14" height="11" rx="1" fill="#ffe0b2"/><path d="M2 12L12 3l10 9-1.500 1.600L12 6 3.500 13.600z" fill="#d84315"/><rect x="10" y="15" width="4" height="7" rx="1" fill="#6d4c41"/><rect x="6.5" y="14" width="2.5" height="2.5" rx="0.3" fill="#42a5f5"/><rect x="15" y="14" width="2.5" height="2.5" rx="0.3" fill="#42a5f5"/></svg> House Wiring</div>
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#e3f2fd"/><path d="M12 12C9 9 9.500 3 13 2.500s4 4.500-1 9.500z" fill="#1e88e5" transform="rotate(0 12 12)"/><path d="M12 12C9 9 9.500 3 13 2.500s4 4.500-1 9.500z" fill="#1e88e5" transform="rotate(120 12 12)"/><path d="M12 12C9 9 9.500 3 13 2.500s4 4.500-1 9.500z" fill="#1e88e5" transform="rotate(240 12 12)"/><circle cx="12" cy="12" r="2.4" fill="#14213d"/></svg> Installation &amp; Fitting</div>
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><g transform="rotate(0 12 12)"><path d="M12 2v20M9.500 4l2.500 2.500L14.500 4M9.500 20l2.500-2.500 2.500 2.500" fill="none" stroke="#039be5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(60 12 12)"><path d="M12 2v20M9.500 4l2.500 2.500L14.500 4M9.500 20l2.500-2.500 2.500 2.500" fill="none" stroke="#039be5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(120 12 12)"><path d="M12 2v20M9.500 4l2.500 2.500L14.500 4M9.500 20l2.500-2.500 2.500 2.500" fill="none" stroke="#039be5" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></g></svg> AC Repairing &amp; Service</div>
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M21.500 6.500a5.500 5.500 0 01-7.300 6.600L6.300 21a2.300 2.300 0 01-3.300-3.300l7.900-7.900A5.500 5.500 0 0117.500 2.500L14 6l.8 3.200L18 10z" fill="#78909c"/><circle cx="4.7" cy="19.3" r="1" fill="#eceff1"/></svg> Motor, Pump &amp; Starter</div>
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M9 8V5h6v3" fill="none" stroke="#455a64" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="8" width="20" height="13" rx="2" fill="#e53935"/><rect x="2" y="12.5" width="20" height="2" rx="0" fill="#b71c1c"/><rect x="10" y="11" width="4" height="5" rx="1" fill="#ffca28"/></svg> Fault Finding &amp; Repairing</div>
-    <div class="inv-service"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M3 20l9-10 2.500 2.500-9.500 9.500a1.400 1.400 0 01-2-2z" fill="#a1662f"/><path d="M9 6l5-4c3 0 6 2 8 6l-3-1-2.500 4.500z" fill="#607d8b"/></svg> All Electrical Works</div>
-  </div>
+  <img class="inv-services" src="assets/services-strip.png" alt="AC Repairing and Service, AC Installation and Fitting, House Wiring and MCB Fitting, Geyser and Inverter Repair">
 
   <div class="inv-address"><svg class="ic" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path d="M12 1.500a8 8 0 018 8c0 5.500-8 13-8 13s-8-7.500-8-13a8 8 0 018-8z" fill="#e53935"/><circle cx="12" cy="9.5" r="3" fill="#fff"/></svg> Khansa Mandi Shakti Park, Near Rock Ford School, Gurugram (HR) - 122001</div>
 
@@ -3404,11 +3397,17 @@ function fillInvoicePayment(total, paid, payments){
   });
   // The single RECEIVED row is only needed when nothing has been paid yet.
   document.getElementById('p_paidRow').style.display = has && !list.length ? '' : 'none';
-  document.getElementById('p_dueRow').style.display = has ? '' : 'none';
-  if(!has) return;
+  dueRow.style.display = '';
+  // Nothing entered as received: the whole amount is shown as due.
+  if(!has){
+    dueRow.querySelectorAll('td').forEach(td => td.style.color = '#c62828');
+    dueRow.querySelector('td').textContent = 'PAYMENT DUE';
+    document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + total.toFixed(2));
+    return;
+  }
   document.getElementById('p_paid').innerHTML = fmtAmountCell('₹' + paid.toFixed(2));
   document.getElementById('p_due').innerHTML = fmtAmountCell('₹' + due.toFixed(2));
-  document.querySelector('#p_dueRow td').textContent = due <= 0 ? 'BALANCE DUE (PAID ✔)' : 'BALANCE DUE';
+  document.querySelector('#p_dueRow td').textContent = due <= 0 ? 'BALANCE DUE (PAID ✔)' : paid > 0 ? 'BALANCE DUE' : 'PAYMENT DUE';
 }
 
 // ---------------- BAKI (PENDING PAYMENT) BILLS ----------------
