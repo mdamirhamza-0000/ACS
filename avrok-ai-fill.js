@@ -6,7 +6,7 @@
   // The two forms that can be filled. `box` is the prefix of the status box ids.
   const FORMS = {
     bill: { box: '', body: 'itemsBody', name: '.itemName', qty: '.itemQty', fee: '.itemRate',
-      add: () => addRow(), total: () => calcTotal(), remove: tr => removeRow(tr.querySelector('.rm-btn')),
+      add: () => addRow(), total: () => calcTotal(), remove: tr => removeRow(tr.querySelector('.rm-btn')), sorted: true,
       who: { name: 'custName', mobile: 'custMobile', address: 'custAddr', product: 'product', model: 'model' } },
     quote: { box: 'qz-', body: 'qz-itemsBody', name: '.qz-f-part', qty: '.qz-f-qty', fee: '.qz-f-rate',
       add: () => quotAddRow(), total: () => { quotUpdateTotal(); quotRenderSlip(); }, remove: tr => quotRemoveRow(tr.querySelector('.rm-btn')), sorted: true,
@@ -29,12 +29,16 @@
 
   function prompt(){
     const names = getPriceList().items.map(x => x.name);
-    return 'The photo is a handwritten note or list of AC / electrical services for one customer. '
-      + 'First, for each customer detail that is written, one line in this form: @field | value  where field is name, mobile, address, product or model. Skip details that are not written. '
+    return 'The photo is a handwritten note, estimate memo or list of AC / electrical services for one customer. '
+      + 'Read ONLY what is written by hand. Ignore everything printed: company names, logos, headings such as Estimate memo or Particulars, adverts, product pictures and camera watermarks. '
+      + 'Ignore lines that are struck through, and loose scribbles that are not a name, number, address or service. '
+      + 'First, for each customer detail that is written, one line in this form: @field | value  where field is name, mobile, address, product or model. A handwritten person name at the top is the customer name. Skip details that are not written. '
       + 'Then write one line for each service, exactly in this form:\n'
-      + 'service name | number of times | fee for one time\n'
-      + 'Write the service name in English letters. The number of times is 1 if it is not written. '
-      + 'Leave the fee empty if no price is written; never guess a price. If only a total price is written for a line, divide it by the number of times. '
+      + 'service name | quantity | price for one\n'
+      + 'Copy the service words as written, in English letters, correcting only clear spelling mistakes. Do not add services that are not written. '
+      + 'The columns may be in the order Rate, Quantity, Amount: give the quantity from the quantity column and the price from the rate column. '
+      + 'The quantity is 1 if it is not written. '
+      + 'Leave the price empty if no price is written for that line; never guess a price. If only a total price is written for a line, divide it by the quantity. '
       + 'Do not include a grand total or date. No header, no numbering, no other text. '
       + 'If the photo has neither customer details nor services, write only NONE.'
       + (names.length ? '\nWhen a line means one of these known services, use that exact name: ' + names.join('; ') : '');
@@ -45,7 +49,7 @@
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const k = Math.min(1, 2048 / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -80,6 +84,7 @@
   function sortRows(){
     const name = tr => tr.querySelector(form.name).value.trim();
     rowsOf().sort((a, b) => !name(a) - !name(b) || name(a).localeCompare(name(b))).forEach(tr => el(form.body).appendChild(tr));
+    if(form === FORMS.bill) renumberRows();
     form.total();
   }
 
@@ -94,7 +99,7 @@
     let tr = rowsOf().find(r => !r.querySelector(form.name).value.trim() && !(parseFloat(r.querySelector(form.fee).value) > 0));
     const reused = !!tr;
     if(!tr){ form.add(); tr = el(form.body).lastElementChild; }
-    setRow(tr, known ? known.name : cells[0], qty, fee || (form === FORMS.bill ? 0 : ''));
+    setRow(tr, known ? known.name : cells[0], qty, fee || '');
     if(!fee){
       const rate = tr.querySelector(form.fee);
       rate.classList.add('ai-check');
@@ -112,7 +117,7 @@
     added.forEach(({ tr, reused }) => {
       if(!tr.isConnected) return;
       if(reused && rowsOf().length === 1){
-        setRow(tr, '', 1, form === FORMS.bill ? 0 : '');
+        setRow(tr, '', 1, '');
         tr.querySelector(form.fee).classList.remove('ai-check');
         form.total();
       } else form.remove(tr);
@@ -313,7 +318,7 @@
       const finish = result => { back.remove(); URL.revokeObjectURL(url); resolve(result); };
       const done = () => {
         const sw = Math.max(1, Math.round((r - l) * img.naturalWidth)), sh = Math.max(1, Math.round((b - t) * img.naturalHeight));
-        const k = Math.min(1, 1600 / Math.max(sw, sh));
+        const k = Math.min(1, 2048 / Math.max(sw, sh));
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
         c.getContext('2d').drawImage(img, l * img.naturalWidth, t * img.naturalHeight, sw, sh, 0, 0, c.width, c.height);
