@@ -3674,7 +3674,7 @@ function generateBill(openFile = true){
   const problem = paymentError();
   if(problem){ alert(problem); return Promise.reject(new Error(problem)); }
   const usedNo = document.getElementById('sno').value;
-  if((getBillHistory() || []).some(r => r.billNo === usedNo)) generateNextBillNo();
+  if(usedNo !== window.editingBillNo && (getBillHistory() || []).some(r => r.billNo === usedNo)) generateNextBillNo();
   // Fill invoice template with entered data
   const snoInput = document.getElementById('sno');
   const currentSno = snoInput.value;
@@ -3789,7 +3789,7 @@ function generateBill(openFile = true){
     // Once a payment is saved on an opened bill, the form is cleared so that
     // the received amount cannot be changed.
     if(!(window.editingBillNo && window.editingBillNo === currentSno)) generateNextBillNo();
-    else if(typeof paid === 'number') newBillCreate(true);
+    else newBillCreate(true);
     return { pdf, filename };
   });
 }
@@ -3851,6 +3851,7 @@ function renderDrawerRecents(){
       setTimeout(() => { if(typeof restoreBillToForm === 'function') restoreBillToForm(idx); }, 280);
     };
     el.appendChild(row);
+    addBillMenu(el, row, rec.billNo);
   });
   const seeAll = document.createElement('div');
   seeAll.className = 'drawer-recent-seeall';
@@ -4484,14 +4485,17 @@ function restoreBillToForm(idx){
   // A saved bill is never edited again: it only takes the payment still due.
   closeBillHistory();
   if(billBalance(rec.total, rec.paid) > 0) openDueBills(rec.billNo);
-  else if(confirm(`Bill ${rec.billNo} has nothing due, and saved bills cannot be edited. Download the PDF again?`)) redownloadBill(idx);
+  else if(confirm(`Bill ${rec.billNo} has nothing due. Download the PDF again? (To change it, use ⋮ > Edit in the menu.)`)) redownloadBill(idx);
 }
 
 function redownloadBill(idx){
   const history = getBillHistory();
   if(!history || !history[idx]) return;
   const rec = history[idx];
+  savedBillPdf(rec).then(({ pdf, filename }) => downloadPDF(pdf, filename));
+}
 
+function savedBillPdf(rec){
   document.getElementById('p_sno').textContent = rec.billNo;
   const [d, t] = rec.dateTime.split(', ');
   document.getElementById('p_date').textContent = d;
@@ -4533,13 +4537,87 @@ function redownloadBill(idx){
   el.style.left = '0px';
   el.style.top = '-9999px';
 
-  prepareCompanyHeading().then(() => html2canvas(el, {scale: 2, backgroundColor: '#ffffff'})).then(canvas => {
+  return prepareCompanyHeading().then(() => html2canvas(el, {scale: 2, backgroundColor: '#ffffff'})).then(canvas => {
     el.style.left = '-9999px';
     const imgData = canvas.toDataURL('image/jpeg', 0.8);
     const { jsPDF } = window.jspdf;
     const pdf = billImagePdf(jsPDF, imgData, canvas);
-    downloadPDF(pdf, buildBillFilename(rec.billNo, rec.dateTime, rec.custName));
+    return { pdf, filename: buildBillFilename(rec.billNo, rec.dateTime, rec.custName) };
   });
+}
+
+// ---------------- THREE-DOT ACTIONS ON A RECENT BILL ----------------
+const savedBill = billNo => (getBillHistory() || []).find(r => r.billNo === billNo);
+
+function editSavedBill(billNo){
+  const rec = savedBill(billNo);
+  if(!rec) return;
+  if(!confirm(`Edit bill ${rec.billNo}? Anything now in the bill form will be replaced.`)) return;
+  newBillCreate(true);
+  window.editingBillNo = rec.billNo;
+  document.getElementById('sno').value = rec.billNo;
+  [['custName', rec.custName], ['custMobile', rec.custMobile], ['custAddr', rec.address], ['product', rec.product], ['model', rec.model], ['discount', rec.discount || '']]
+    .forEach(([id, value]) => { document.getElementById(id).value = value || ''; });
+  (rec.items || []).forEach((it, i) => {
+    if(i) addRow();
+    const tr = document.getElementById('itemsBody').lastElementChild;
+    tr.querySelector('.itemName').value = it.name;
+    tr.querySelector('.itemQty').value = it.qty;
+    tr.querySelector('.itemRate').value = it.rate;
+  });
+  setPaidField(rec.paid, paymentsOf(rec));
+  calcTotal();
+  window.receiverSignatureDataUrl = rec.receiverSignature || null;
+  updateSignatureButtonLabel();
+  setDocMode('bill');
+}
+
+function whatsAppSavedBill(billNo){
+  const rec = savedBill(billNo);
+  if(!rec) return;
+  window.lastGeneratedBillNo = rec.billNo;
+  window.lastGeneratedCustName = rec.custName;
+  window.lastGeneratedItems = rec.items || [];
+  window.lastGeneratedTotal = rec.total;
+  window.lastGeneratedDiscount = rec.discount || 0;
+  window.lastGeneratedPaid = typeof rec.paid === 'number' ? rec.paid : null;
+  window.lastGeneratedPayments = paymentsOf(rec);
+  const mobile = String(rec.custMobile || '').replace(/\D/g, '').slice(-10);
+  // opened during the tap, so that it is not blocked as a popup
+  const waWindow = window.open('', '_blank');
+  const ready = savedBillPdf(rec).then(out => { downloadPDF(out.pdf, out.filename, false); return out; });
+  deliverBillOnWhatsApp(mobile.length === 10 ? mobile : '', waWindow, ready);
+}
+
+// Adds the three dots to a recent bill row; tapping them shows the choices under the row.
+function addBillMenu(list, row, billNo){
+  const dots = document.createElement('button');
+  dots.type = 'button';
+  dots.textContent = '⋮';
+  dots.setAttribute('aria-label', 'Bill options');
+  dots.style.cssText = 'flex:0 0 auto; background:none; border:0; font-size:22px; font-weight:800; color:#444; padding:6px 4px 6px 10px; cursor:pointer;';
+  const menu = document.createElement('div');
+  menu.className = 'drawer-bill-menu';
+  menu.style.cssText = 'display:none; margin:0 8px 8px 52px; border:1px solid #dde3ee; border-radius:10px; overflow:hidden; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.12);';
+  [['📄 PDF View', () => { closeDrawer(); const rec = savedBill(billNo); if(rec) savedBillPdf(rec).then(({ pdf, filename }) => downloadPDF(pdf, filename)); }],
+   ['✏️ Edit', () => { closeDrawer(); editSavedBill(billNo); }],
+   ['🟢 Share on WhatsApp', () => { closeDrawer(); whatsAppSavedBill(billNo); }]
+  ].forEach(([text, action]) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = text;
+    item.style.cssText = 'display:block; width:100%; text-align:left; background:#fff; border:0; border-bottom:1px solid #eee; padding:12px 14px; font-size:14px; font-weight:700; color:#222; cursor:pointer;';
+    item.onclick = action;
+    menu.appendChild(item);
+  });
+  dots.onclick = e => {
+    e.stopPropagation(); // the row itself must not open
+    const show = menu.style.display === 'none';
+    list.querySelectorAll('.drawer-bill-menu').forEach(m => { m.style.display = 'none'; });
+    menu.style.display = show ? 'block' : 'none';
+  };
+  row.appendChild(dots);
+  list.appendChild(menu);
 }
 
 // ---------------- WEBVIEW-FRIENDLY DOWNLOAD HELPERS ----------------
@@ -4795,6 +4873,7 @@ function formatBillNo(year, seq){
   return `${BILL_NO_PREFIX}/${year}/${String(seq).padStart(4, '0')}`;
 }
 function generateNextBillNo(){
+  if(window.editingBillNo) return;
   const year = String(new Date().getFullYear());
   const next = getLastBillSeq(year) + 1;
   document.getElementById('sno').value = formatBillNo(year, next);
@@ -4883,7 +4962,7 @@ function deliverBillOnWhatsApp(mobile, waWindow, billReady){
       if (waWindow) { try { waWindow.close(); } catch(e){} }
       return;
     }
-    const waUrl = `https://wa.me/91${mobile}?text=${encodeURIComponent(message)}`;
+    const waUrl = `https://wa.me/${mobile ? '91' + mobile : ''}?text=${encodeURIComponent(message)}`;
     if (waWindow) { waWindow.location.href = waUrl; }
     else { window.open(waUrl, '_blank'); }
   });
