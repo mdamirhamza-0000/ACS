@@ -6,9 +6,11 @@
   // The two forms that can be filled. `box` is the prefix of the status box ids.
   const FORMS = {
     bill: { box: '', body: 'itemsBody', name: '.itemName', qty: '.itemQty', fee: '.itemRate',
-      add: () => addRow(), total: () => calcTotal(), remove: tr => removeRow(tr.querySelector('.rm-btn')) },
+      add: () => addRow(), total: () => calcTotal(), remove: tr => removeRow(tr.querySelector('.rm-btn')),
+      who: { name: 'custName', mobile: 'custMobile', address: 'custAddr', product: 'product', model: 'model' } },
     quote: { box: 'qz-', body: 'qz-itemsBody', name: '.qz-f-part', qty: '.qz-f-qty', fee: '.qz-f-rate',
-      add: () => quotAddRow(), total: () => { quotUpdateTotal(); quotRenderSlip(); }, remove: tr => quotRemoveRow(tr.querySelector('.rm-btn')) }
+      add: () => quotAddRow(), total: () => { quotUpdateTotal(); quotRenderSlip(); }, remove: tr => quotRemoveRow(tr.querySelector('.rm-btn')), sorted: true,
+      who: { name: 'qz-custName', mobile: 'qz-custMobile', address: 'qz-custAddr', product: 'qz-product', model: 'qz-model' } }
   };
   let form = FORMS.bill;
   const $ = id => el(form.box + id);
@@ -23,16 +25,18 @@
   };
   let ctrl = null;
   let added = []; // rows put in by the last scan, for Undo
+  let people = []; // customer fields put in by the last scan, for Undo
 
   function prompt(){
     const names = getPriceList().items.map(x => x.name);
-    return 'The photo is a handwritten list of AC / electrical services done for one customer. '
-      + 'Read it and write one line for each service, exactly in this form:\n'
+    return 'The photo is a handwritten note or list of AC / electrical services for one customer. '
+      + 'First, for each customer detail that is written, one line in this form: @field | value  where field is name, mobile, address, product or model. Skip details that are not written. '
+      + 'Then write one line for each service, exactly in this form:\n'
       + 'service name | number of times | fee for one time\n'
       + 'Write the service name in English letters. The number of times is 1 if it is not written. '
       + 'Leave the fee empty if no price is written; never guess a price. If only a total price is written for a line, divide it by the number of times. '
-      + 'Do not include a grand total, date, customer name or phone number. No header, no numbering, no other text. '
-      + 'If there is no list of services in the photo, write only NONE.'
+      + 'Do not include a grand total or date. No header, no numbering, no other text. '
+      + 'If the photo has neither customer details nor services, write only NONE.'
       + (names.length ? '\nWhen a line means one of these known services, use that exact name: ' + names.join('; ') : '');
   }
 
@@ -54,6 +58,29 @@
   }
 
   const number = t => parseFloat(String(t || '').replace(/[^0-9.]/g, ''));
+
+  // "@name | Ravi": fills an empty customer field
+  function addPerson(line){
+    const m = line.match(/^[\s\-*•`]*@\s*(name|mobile|address|product|model)\s*\|\s*(.*)$/i);
+    if(!m) return false;
+    const key = m[1].toLowerCase();
+    let value = m[2].replace(/[`*]/g, '').trim();
+    if(key === 'mobile') value = value.replace(/\D/g, '').slice(-10);
+    const input = el(form.who[key]);
+    if(value && input && !input.value.trim()){
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      people.push({ input, value });
+    }
+    return true;
+  }
+
+  // A to Z by service name; rows without a name stay at the end.
+  function sortRows(){
+    const name = tr => tr.querySelector(form.name).value.trim();
+    rowsOf().sort((a, b) => !name(a) - !name(b) || name(a).localeCompare(name(b))).forEach(tr => el(form.body).appendChild(tr));
+    form.total();
+  }
 
   function addService(line){
     const cells = line.replace(/^[\s\-*•]+|[`*]/g, '').split('|').map(c => c.trim());
@@ -77,6 +104,10 @@
   }
 
   function undo(){
+    people.forEach(({ input, value }) => {
+      if(input.value === value){ input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    people = [];
     added.forEach(({ tr, reused }) => {
       if(!tr.isConnected) return;
       if(reused && rowsOf().length === 1){
@@ -88,7 +119,7 @@
     if(!rowsOf().length) form.add();
     added = [];
     $('aiFillUndo').style.display = 'none';
-    $('aiFillStatus').textContent = 'Removed the services added by AI.';
+    $('aiFillStatus').textContent = 'Removed what AI added.';
   }
 
   async function ask(model, key, image, signal){
@@ -135,7 +166,9 @@
     const mine = ctrl = new AbortController();
     const started = Date.now();
     added = [];
+    people = [];
     $('aiFillBox').style.display = 'block';
+    $('aiFillBox').scrollIntoView({ block: 'nearest' });
     $('aiFillStop').style.display = '';
     $('aiFillUndo').style.display = 'none';
     live.textContent = '';
@@ -146,7 +179,7 @@
     const take = all => {
       const lines = text.split('\n');
       const upto = all ? lines.length : lines.length - 1; // the last line may still be arriving
-      for(; done < upto; done++) addService(lines[done]);
+      for(; done < upto; done++) if(!addPerson(lines[done])) addService(lines[done]);
     };
     try{
       const image = await shrink(file);
@@ -171,12 +204,13 @@
       });
       if(mine !== ctrl) return;
       take(true);
+      if(form.sorted && added.length) sortRows();
       const missing = added.filter(a => a.tr.querySelector('.ai-check')).length;
-      status.textContent = added.length
-        ? '✅ ' + added.length + ' services added in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s. Please check them before making the bill.'
+      status.textContent = added.length || people.length
+        ? '✅ ' + (people.length ? 'Customer details filled, ' : '') + added.length + ' services added in ' + ((Date.now() - started) / 1000).toFixed(1) + ' s. Please check them before making the bill.'
           + (missing ? ' Enter the fee where the box is red (' + missing + ').' : '')
-        : 'No services could be read. Take a clear, straight photo of the list.';
-      if(added.length) live.textContent = '';
+        : 'Nothing could be read. Take a clear, straight photo of the list.';
+      if(added.length || people.length) live.textContent = '';
     } catch(e){
       if(mine !== ctrl) return;
       status.textContent = '❌ ' + (stalled ? 'Gemini did not answer. Check the internet and try again.'
@@ -189,7 +223,7 @@
       if(mine === ctrl){
         ctrl = null;
         $('aiFillStop').style.display = 'none';
-        $('aiFillUndo').style.display = added.length ? '' : 'none';
+        $('aiFillUndo').style.display = added.length || people.length ? '' : 'none';
       }
     }
   }
@@ -198,12 +232,13 @@
   window.avrokAiStop = function(){
     if(ctrl){ ctrl.abort(); ctrl = null; }
     added = [];
+    people = [];
     $('aiFillBox').style.display = 'none';
   };
 
   window.avrokAiFill = function(which){
     if(ctrl) return; // already reading a photo
-    if(form !== (FORMS[which] || FORMS.bill)){ added = []; $('aiFillBox').style.display = 'none'; }
+    if(form !== (FORMS[which] || FORMS.bill)){ added = []; people = []; $('aiFillBox').style.display = 'none'; }
     form = FORMS[which] || FORMS.bill;
     if(!getAiKey()){
       alert('First paste your Gemini API key. It is needed only once.');

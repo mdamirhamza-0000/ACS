@@ -1,7 +1,7 @@
 {
-  "name": "AVROK AC SERVICE",
+  "name": "AVROK COOLING SYSTEM",
   "short_name": "AVROK",
-  "description": "AVROK AC SERVICE - Bill Generator",
+  "description": "AVROK COOLING SYSTEM - Bill Generator",
   "id": "/",
   "start_url": "/",
   "scope": "/",

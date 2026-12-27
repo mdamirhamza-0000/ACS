@@ -46,7 +46,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private static final String HOST = "avrok-acs-electrician.vercel.app";
     private static final String HOME = "https://" + HOST + "/";
-    private static final String FOLDER = "AVROK AC Service";
+    private static final String FOLDER = "AVROK COOLING SYSTEM";
     private static final String APK_PREFIX = "https://github.com/mdamirhamza-0000/ACS/releases/download/";
     private volatile boolean updating;
     private static final int PICK_FILE = 1, SIGN_IN = 2, LOCATION = 3;

@@ -97,7 +97,7 @@
     if(!list.length) return empty(q ? 'No customer matches.' : 'Customers appear here after the first bill.');
     return list.slice(0, 20).map(c => `<details class="db-row"><summary><span>${esc(c.name)}<small>${esc(c.mobile)} · ${c.visits} bill${c.visits > 1 ? 's' : ''}</small></span><b>${money(c.total)}${c.due ? `<small style="color:#c62828">Due ${money(c.due)}</small>` : ''}</b></summary>
       ${c.bills.slice(0, 8).map(b => `<div class="db-line">${esc(b.r.billNo)} · ${new Date(b.at).toLocaleDateString('en-IN')} · ${money(b.total)}<br><small>${esc((b.r.items || []).map(i => i.name).join(', '))}</small></div>`).join('')}
-      <div class="db-acts">${phoneLinks(c.mobile, 'Hello ' + c.name + ', this is AVROK AC SERVICE.')}</div></details>`).join('');
+      <div class="db-acts">${phoneLinks(c.mobile, 'Hello ' + c.name + ', this is AVROK COOLING SYSTEM.')}</div></details>`).join('');
   }
 
   // ---------- render ----------
@@ -106,7 +106,9 @@
     if(!box) return;
     el('dashOrdersTitle').textContent = 'Service Orders';
     if(!isManager()){
-      box.innerHTML = '<h2>Dashboard</h2><div id="dashOrderStats"></div>';
+      el('dashMoney').innerHTML = '';
+      const mine = [['bill','🧾','New Bill'],['quote','📝','New Quotation'],['collect','💰','Collect Payment'],['price','🏷️','Price List'],['account','👤','Account & API Key']];
+      box.innerHTML = '<h2>Dashboard</h2><div class="db-actions">' + mine.map(a => `<button type="button" data-act="${a[0]}"><span>${a[1]}</span>${a[2]}</button>`).join('') + '</div><div id="dashOrderStats"></div>';
       renderOrders();
       return;
     }
@@ -135,10 +137,12 @@
       .concat(Q.map(x => ({ at: x.at, text: 'Quotation ' + x.q.qNo + ' · ' + (x.q.custName || 'Customer'), amount: x.total })))
       .sort((a, b) => b.at - a.at).slice(0, 6);
 
-    const actions = [['bill','🧾','New Bill'],['quote','📝','New Quotation'],['expense','💸','Add Expense'],['due','⏳','Due Bills'],
-      ['history','📚','Bill History'],['qhistory','🗂️','Quotations'],['price','🏷️','Price List'],['team','👷','Employees'],['csv','⬇️','Export Report']];
+    const actions = [['bill','🧾','New Bill'],['quote','📝','New Quotation'],['search','🔍','Search Bill'],['record','📄','Customer Record'],
+      ['due','⏳','Due Bills'],['history','📚','All Bills'],['qhistory','🗂️','Quotations'],['payments','✅','Employee Payments'],
+      ['price','🏷️','Price List'],['team','👷','Employees'],['expense','💸','Add Expense'],['csv','⬇️','Export Report'],['account','👤','Account & API Key']];
+    if(window.AvrokNative) actions.push(['update','⬆️','Check Update']);
 
-    box.innerHTML = `<h2>Dashboard</h2>
+    el('dashMoney').innerHTML = `<h3 class="db-title">Money summary</h3>
       <div class="db-chips">${[['today','Today'],['week','7 days'],['month','This month'],['all','All time']].map(([k, t]) => `<button type="button" data-period="${k}" class="${period === k ? 'on' : ''}">${t}</button>`).join('')}</div>
       <div class="db-tiles">
         ${tile('Sales', money(sum(sales, b => b.total)), sales.length + ' bill' + (sales.length === 1 ? '' : 's') + (sales.length ? ' · avg ' + money(sum(sales, b => b.total) / sales.length) : ''), '#1a3e8c')}
@@ -147,16 +151,17 @@
         ${tile('Cash in hand (received − expenses)', money(got - spent), '', got - spent < 0 ? '#c62828' : '#1a7a3e')}
         ${tile('Total due (all time)', money(sum(dues, b => b.due)), dues.length + ' bill' + (dues.length === 1 ? '' : 's'), '#c62828')}
         ${tile('Quotations', quoted.length, 'worth ' + money(sum(quoted, x => x.total)), '#7a1656')}
-      </div>
-      <div id="dashOrderStats"></div>
+      </div>`;
+    box.innerHTML = `<h2>Dashboard</h2>
       <div class="db-actions">${actions.map(a => `<button type="button" data-act="${a[0]}"><span>${a[1]}</span>${a[2]}</button>`).join('')}</div>
+      <div id="dashOrderStats"></div>
       ${card('Monthly sales target', `${target ? `<div class="db-progress"><i style="width:${Math.min(100, pct)}%"></i></div><div class="db-line">${money(monthSales)} of ${money(target)} (${pct}%)</div>` : empty('Set a target to track this month.')}
         <div class="db-form"><input id="dashTarget" type="number" min="0" inputmode="numeric" placeholder="Target amount (₹)" value="${target || ''}"><button type="button" data-act="target">Save</button></div>`)}
       ${card('Sales trend', trend(B))}
       ${card('Pending payments', dues.length ? dues.slice(0, 8).map(b => `<div class="db-row db-flat"><span>${esc(b.name)}<small>${esc(b.r.billNo)} · ${Math.max(0, Math.floor((Date.now() - b.at) / DAY))} days old</small></span><b style="color:#c62828">${money(b.due)}</b>
-          <div class="db-acts">${phoneLinks(b.mobile, 'Hello ' + b.name + ', a payment of ₹' + b.due.toFixed(2) + ' is pending for bill ' + b.r.billNo + ' from AVROK AC SERVICE. Kindly pay when convenient. Thank you.')}</div></div>`).join('') : empty('No payment is pending.'))}
+          <div class="db-acts">${phoneLinks(b.mobile, 'Hello ' + b.name + ', a payment of ₹' + b.due.toFixed(2) + ' is pending for bill ' + b.r.billNo + ' from AVROK COOLING SYSTEM. Kindly pay when convenient. Thank you.')}</div></div>`).join('') : empty('No payment is pending.'))}
       ${card('Service reminders (90+ days since last visit)', old.length ? old.map(c => `<div class="db-row db-flat"><span>${esc(c.name)}<small>Last visit ${new Date(c.last).toLocaleDateString('en-IN')}</small></span>
-          <div class="db-acts">${phoneLinks(c.mobile, 'Hello ' + c.name + ', it has been a while since your last AC service with AVROK AC SERVICE. Shall we book a service visit for you?')}</div></div>`).join('') : empty('No customer is due for a reminder yet.'))}
+          <div class="db-acts">${phoneLinks(c.mobile, 'Hello ' + c.name + ', it has been a while since your last AC service with AVROK COOLING SYSTEM. Shall we book a service visit for you?')}</div></div>`).join('') : empty('No customer is due for a reminder yet.'))}
       ${card('Top services', sorted(byService).length ? bars(sorted(byService)) : empty('No bills in this period.'))}
       ${card('Top customers', byCustomer.length ? bars(byCustomer.map(c => [c.name, c.total])) : empty('No bills in this period.'))}
       ${card('Payment modes', sorted(byMode).length ? bars(sorted(byMode)) : empty('No payment noted in this period.'))}
@@ -218,6 +223,12 @@
     qhistory: () => openQuotationHistory(),
     price: () => openPriceList(),
     team: () => window.openEmpManager(),
+    search: () => openSearchBill(),
+    record: () => generateCustomerRecordPDF(),
+    payments: () => window.openPayApprovals(),
+    collect: () => window.openPayApprovals(),
+    account: () => openAccountSheet(),
+    update: () => window.avrokCheckUpdate && window.avrokCheckUpdate(true),
     csv: exportCsv,
     target: () => { store(targetKey(), Math.max(0, parseFloat(el('dashTarget').value) || 0)); render(); },
     addExpense: () => {
@@ -230,7 +241,7 @@
     }
   };
 
-  el('dashBody').addEventListener('click', e => {
+  const onClick = e => {
     const b = e.target.closest('button');
     if(!b) return;
     if(b.dataset.period){ period = b.dataset.period; render(); }
@@ -239,7 +250,9 @@
       if(confirm('Delete this expense?')){ saveExpense({ id: b.dataset.del, deleted: true, savedAt: Date.now() }); render(); }
     }
     else if(ACTIONS[b.dataset.act]) ACTIONS[b.dataset.act]();
-  });
+  };
+  el('dashBody').addEventListener('click', onClick);
+  el('dashMoney').addEventListener('click', onClick);
   el('dashBody').addEventListener('input', e => {
     if(e.target.id !== 'dashSearch') return;
     query = e.target.value;

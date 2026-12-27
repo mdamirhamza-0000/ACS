@@ -93,7 +93,7 @@ public class UpdateChecker {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 nm.notify(7001, new Notification.Builder(c, CHANNEL)
                         .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                        .setContentTitle("AVROK app update available")
+                        .setContentTitle("AVROK Cooling System update available")
                         .setContentText("Tap to open the app and update.")
                         .setAutoCancel(true)
                         .setContentIntent(pi)
