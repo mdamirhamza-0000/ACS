@@ -3393,8 +3393,11 @@ function fillInvoicePayment(total, paid, payments){
     const tr = document.createElement('tr');
     tr.className = 'inv-total-row p_payRow';
     tr.innerHTML = `<td colspan="4" style="text-align:right;">PAYMENT RECEIVED · ${escPay(x.at)} · <span style="color:${left > 0 ? '#c62828' : '#1a7a3e'};">Due ₹${left.toFixed(2)}</span></td><td class="num">${fmtAmountCell('₹' + Number(x.amount).toFixed(2))}</td>`;
+    tr.querySelectorAll('td').forEach(td => td.style.color = '#1a7a3e');
     dueRow.parentNode.insertBefore(tr, dueRow);
   });
+  // Money received is shown in green, money still due in red.
+  document.querySelectorAll('#p_paidRow td').forEach(td => td.style.color = paid > 0 ? '#1a7a3e' : '');
   // The single RECEIVED row is only needed when nothing has been paid yet.
   document.getElementById('p_paidRow').style.display = has && !list.length ? '' : 'none';
   dueRow.style.display = '';
