@@ -108,6 +108,7 @@
     if(!isManager()){
       el('dashMoney').innerHTML = '';
       const mine = [['bill','🧾','New Bill'],['quote','📝','New Quotation'],['collect','💰','Collect Payment'],['price','🏷️','Price List'],['account','👤','Account & API Key']];
+      if(window.AvrokNative) mine.push(['update','⬆️','Check Update']);
       box.innerHTML = '<h2>Dashboard</h2><div class="db-actions">' + mine.map(a => `<button type="button" data-act="${a[0]}"><span>${a[1]}</span>${a[2]}</button>`).join('') + '</div><div id="dashOrderStats"></div>';
       renderOrders();
       return;
