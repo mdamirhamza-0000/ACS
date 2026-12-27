@@ -93,7 +93,7 @@
     if(cells.length && !cells[0]) cells.shift();
     if(cells.length < 2 || !cells[0] || /^-+$|^service name$/i.test(cells[0])) return;
     const qty = number(cells[1]) || 1;
-    const known = getPriceList().items.find(x => x.name.toLowerCase() === cells[0].toLowerCase());
+    const known = getPriceList().items.find(x => plainName(x.name) === plainName(cells[0]));
     let fee = number(cells[2]);
     if(!(fee > 0)) fee = known ? known.price : 0;
     let tr = rowsOf().find(r => !r.querySelector(form.name).value.trim() && !(parseFloat(r.querySelector(form.fee).value) > 0));
@@ -341,6 +341,90 @@
       img.src = url;
     });
   }
+
+  // ---------------- SPELLING CORRECTION FOR THE PRICE LIST ----------------
+  const subscript = n => n.replace(/\bN2\b/gi, m => m[0] + '₂');
+
+  async function correctNames(names, key){
+    const text = 'Correct the spelling of these AC and electrical service names from an Indian service shop. '
+      + 'Fix only spelling mistakes. Keep the meaning, the word order, the capital letters, numbers, sizes and codes such as 1.5 TR, R-22, R-32 and 1/2. '
+      + 'Write nitrogen N2 as N₂. Do not add, remove or merge names. '
+      + 'Reply with a JSON array of strings, one for each name, in the same order.\n' + JSON.stringify(names);
+    let failure;
+    for(const model of MODELS){
+      try{
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+          method: 'POST', signal: AbortSignal.timeout(45000),
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json' } })
+        });
+        const json = await r.json();
+        if(!r.ok) throw Object.assign(new Error((json.error || {}).message || 'Gemini error ' + r.status), { status: r.status });
+        const out = JSON.parse(json.candidates[0].content.parts.filter(p => p.text && !p.thought).map(p => p.text).join(''));
+        if(!Array.isArray(out) || out.length !== names.length) throw new Error('AI sent an incomplete list. Try again.');
+        return out;
+      }catch(e){
+        failure = e;
+        if(e.status === 401 || e.status === 403 || /api key/i.test(e.message)) break;
+      }
+    }
+    throw failure;
+  }
+
+  // Shows what would change; nothing is saved until the owner taps Save.
+  window.avrokSpellFix = async function(){
+    const box = el('priceSpellBox'), btn = el('priceSpellBtn');
+    const names = getPriceList().items.map(x => x.name);
+    if(!names.length){ alert('No services added yet.'); return; }
+    const key = getAiKey();
+    if(!key){
+      alert('First paste your Gemini API key. It is needed only once.');
+      closePriceList(); openAiChat(); openAiSettings();
+      return;
+    }
+    const note = text => { const p = document.createElement('div'); p.textContent = text; p.style.cssText = 'padding:4px 0;font-weight:700;'; box.appendChild(p); };
+    btn.disabled = true;
+    box.style.display = 'block'; box.textContent = '';
+    note('AI is checking the names…');
+    try{
+      const fixed = await correctNames(names, key);
+      const changes = names.map((from, i) => ({ from, to: subscript(String(fixed[i] || from).trim() || from), on: true }))
+        .filter(c => c.to !== c.from);
+      box.textContent = '';
+      if(!changes.length){ note('✅ All names are already correct.'); return; }
+      note('Untick a name you want to keep as it is.');
+      changes.forEach(c => {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid #eee;';
+        const tick = document.createElement('input');
+        tick.type = 'checkbox'; tick.checked = true; tick.style.cssText = 'width:20px;height:20px;flex:0 0 auto;';
+        tick.onchange = () => { c.on = tick.checked; };
+        const words = document.createElement('span');
+        words.style.cssText = 'flex:1;min-width:0;overflow-wrap:anywhere;';
+        const old = document.createElement('s'); old.textContent = c.from; old.style.color = '#c62828';
+        const now = document.createElement('b'); now.textContent = c.to; now.style.color = '#1a7a3e';
+        words.append(old, document.createElement('br'), now);
+        row.append(tick, words);
+        box.appendChild(row);
+      });
+      const save = button('✔ Save names', 'background:#1a7a3e;color:#fff;margin-top:8px;', () => {
+        const items = getPriceList().items.map(x => Object.assign({}, x));
+        changes.filter(c => c.on).forEach(c => {
+          const item = items.find(x => x.name === c.from);
+          // two services must not end up with the same name
+          if(item && !items.some(x => x !== item && x.name.toLowerCase() === c.to.toLowerCase())) item.name = c.to;
+        });
+        setPriceList(items);
+        box.style.display = 'none';
+      });
+      box.append(save, button('Cancel', 'background:#eef1f8;color:#14234d;margin-top:8px;', () => { box.style.display = 'none'; }));
+    }catch(e){
+      box.textContent = '';
+      note('❌ ' + (/api key/i.test(e.message) ? 'The Gemini API key is wrong or disabled.' : e.message));
+    }finally{
+      btn.disabled = false;
+    }
+  };
 
   // a new bill must not receive the old bill's list
   window.avrokAiStop = function(){

@@ -2911,7 +2911,11 @@
     </div>
     <input type="text" id="priceName" placeholder="Service name" style="width:100%; box-sizing:border-box; margin-bottom:8px;">
     <input type="number" id="priceValue" inputmode="decimal" min="0" step="any" placeholder="Price (₹)" style="width:100%; box-sizing:border-box;">
-    <button type="button" id="priceSaveBtn" class="add-row-btn" onclick="savePriceEntry()" style="width:100%;">Add service</button>
+    <div style="display:flex; gap:8px; align-items:stretch;">
+      <button type="button" id="priceSaveBtn" class="add-row-btn" onclick="savePriceEntry()" style="flex:1; min-width:0;">Add Price Tag</button>
+      <button type="button" id="priceSpellBtn" class="add-row-btn" onclick="window.avrokSpellFix && window.avrokSpellFix()" style="flex:1; min-width:0;">✨ Spelling Correction</button>
+    </div>
+    <div id="priceSpellBox" style="display:none; border:2px solid #1a3e8c; border-radius:10px; padding:10px; margin:8px 0;"></div>
     <div id="priceRows"></div>
   </div>
 </div>
@@ -2920,6 +2924,7 @@
 // ---------------- PRICE LIST: service name + price; picking one in a bill fills the rate ----------------
 let priceEditing = null;
 function priceKey(){ return 'avrokPriceList_' + ((window.currentFirebaseUser && window.currentFirebaseUser.uid) || 'local'); }
+function plainName(n){ return String(n).replace(/₂/g, '2').trim().toLowerCase(); }
 function getPriceList(){
   try{ const d = JSON.parse(localStorage.getItem(priceKey())); if(d && Array.isArray(d.items)) return d; }catch(e){}
   return { items: [], updatedAt: 0 };
@@ -2935,7 +2940,7 @@ function closePriceList(){ document.getElementById('priceOverlay').style.display
 function priceForm(name, price){
   document.getElementById('priceName').value = name;
   document.getElementById('priceValue').value = price;
-  document.getElementById('priceSaveBtn').textContent = priceEditing === null ? 'Add service' : 'Save changes';
+  document.getElementById('priceSaveBtn').textContent = priceEditing === null ? 'Add Price Tag' : 'Save changes';
 }
 function savePriceEntry(){
   const name = document.getElementById('priceName').value.trim();
@@ -2983,9 +2988,9 @@ function fillFromPrice(input, item){
 }
 function showPriceSuggest(input){
   const box = document.getElementById('priceSuggest');
-  const q = input.value.trim().toLowerCase();
+  const q = plainName(input.value);
   const all = getPriceList().items;
-  const list = all.some(x => x.name.toLowerCase() === q) ? all : all.filter(x => x.name.toLowerCase().includes(q));
+  const list = all.some(x => plainName(x.name) === q) ? all : all.filter(x => plainName(x.name).includes(q));
   if(!list.length) return hidePriceSuggest();
   box.innerHTML = '';
   list.forEach(x => {
@@ -3008,7 +3013,7 @@ function showPriceSuggest(input){
 document.addEventListener('focusout', e => {
   if(!isServiceInput(e.target)) return;
   // a name typed in full picks up its price too
-  const hit = getPriceList().items.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
+  const hit = getPriceList().items.find(x => plainName(x.name) === plainName(e.target.value));
   const rate = feeInput(e.target);
   if(hit && rate && !(parseFloat(rate.value) > 0)) fillFromPrice(e.target, hit);
   hidePriceSuggest();
@@ -6396,7 +6401,7 @@ function quotDownloadPDF(){
     const partMaxW = partW - SNO_W - 2*PAD;
     let rowY = TBL_Y + HEAD_H;
     items.forEach((it, i)=>{
-      const lines = pdf.splitTextToSize(it.part, partMaxW);
+      const lines = pdf.splitTextToSize(String(it.part).replace(/₂/g, '2'), partMaxW);
       const rowH = Math.max(8, lines.length*4 + 3);
       if(i % 2 === 1){
         setColor('fill', COL_BG_ALT);
@@ -6404,7 +6409,17 @@ function quotDownloadPDF(){
       }
       setColor('text', COL_DARK);
       pdf.text(String(i+1), partX+PAD, rowY+5);
-      pdf.text(lines, partX+SNO_W+PAD, rowY+5);
+      if(!String(it.part).includes('₂')) pdf.text(lines, partX+SNO_W+PAD, rowY+5);
+      else lines.forEach((line, n) => {
+        let x = partX+SNO_W+PAD;
+        const y = rowY+5 + n * pdf.getLineHeight() / pdf.internal.scaleFactor;
+        line.split(/(?<=\bN)(2)(?![0-9])/i).forEach((piece, k) => {
+          pdf.setFontSize(k % 2 ? 6 : 8.5);
+          pdf.text(piece, x, k % 2 ? y + 0.6 : y);
+          x += pdf.getTextWidth(piece);
+        });
+        pdf.setFontSize(8.5);
+      });
       pdf.text(String(it.qty), qtyXc, rowY+5, { align:'center' });
       pdf.text(rupee(it.rate), rateXr-PAD, rowY+5, { align:'right' });
       pdf.text(rupee(it.amt), amtXr-PAD, rowY+5, { align:'right' });
