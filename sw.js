@@ -2,8 +2,35 @@
 // Network-first, so a new deploy always shows up; the cached copy is only a
 // fallback when the phone is offline. Cross-origin requests (Firebase, CDNs)
 // are never touched.
-const CACHE = 'avrok-shell-v18';
-const SHELL = ['/', '/pdf-viewer.html', '/avrok-update.js', '/avrok-ai-fill.js', '/avrok-dashboard.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+const CACHE = 'avrok-shell-v19';
+const SHELL = [
+  '/', '/pdf-viewer.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
+  '/css/style.css',
+  '/js/register-sw.js',
+  '/js/firebase.js',
+  '/js/splash-check.js',
+  '/js/role-gate.js',
+  '/js/price-list.js',
+  '/js/bill.js',
+  '/js/quotation.js',
+  '/js/splash.js',
+  '/js/update.js',
+  '/js/ai-fill.js',
+  '/js/dashboard.js',
+  '/js/login-bg.js',
+  '/js/data/pdf-fonts.js',
+  '/assets/img/login-art.jpg',
+  '/assets/img/menu-logo.jpg',
+  '/assets/img/quotation-logo.jpg',
+  '/assets/img/quotation-round-stamp.png',
+  '/assets/img/quotation-sign.png',
+  '/assets/img/quality-badge.jpg',
+  '/assets/img/thank-you.jpg',
+  '/assets/img/auth-sign.png',
+  '/avrok-logo.jpg',
+  '/assets/services-strip.png',
+  '/assets/stamp.png'
+];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
