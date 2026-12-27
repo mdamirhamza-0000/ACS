@@ -1669,6 +1669,8 @@
     box-shadow: 0 10px 35px rgba(0,0,0,.07);
     text-align: center;
   }
+  .save-bill-btn { display: block; width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: 16px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #0f766e, #0369a1); color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; }
+
   /* ---------- Brand logo with continuous shine ---------- */
   .brand-logo {
     position: relative; display: block; overflow: hidden;
@@ -1729,6 +1731,15 @@
     background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.25);
   }
   .brand-xs { display: block; width: 62px; margin: 0; }
+  /* the name strip stays still; one soft glint crosses the logo, then rests */
+  .drawer-header .brand-sm::after { animation: none; transform: none; width: auto; top: auto; z-index: 2; }
+  .drawer-header .brand-sm::before {
+    content: ''; position: absolute; z-index: 3; top: -30%; bottom: -30%; left: 0; right: auto; width: 45%; height: auto;
+    background: linear-gradient(90deg, transparent, rgba(56,189,248,.35) 30%, rgba(255,255,255,.95) 50%, rgba(56,189,248,.35) 70%, transparent);
+    transform: translateX(-160%) rotate(20deg); animation: menuGlint 3.6s cubic-bezier(.4,0,.2,1) infinite; pointer-events: none;
+  }
+  @keyframes menuGlint { 0% { transform: translateX(-160%) rotate(20deg); } 35%, 100% { transform: translateX(330%) rotate(20deg); } }
+  @media (prefers-reduced-motion: reduce) { .drawer-header .brand-sm::before { animation: none; opacity: 0; } }
   .drawer-header .brand-sm::after {
     content: 'AVROK COOLING\A SYSTEM'; white-space: pre;
     position: absolute; left: 0; right: 0; bottom: 0;
@@ -2662,6 +2673,8 @@
       </div>
     </div>
   </div>
+
+  <button type="button" class="save-bill-btn" onclick="saveBillOnly()">💾 Save Bill</button>
 
   <button class="upi-btn" onclick="generateUPIQR()"><svg class="ui-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="16" y="3" width="5" height="5" rx="1"/><rect x="3" y="16" width="5" height="5" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg> Generate UPI Payment QR (Full Screen)</button>
 
@@ -3670,7 +3683,7 @@ function billImagePdf(jsPDF, imgData, canvas){
   return pdf;
 }
 
-function generateBill(openFile = true){
+function generateBill(openFile = true, saveOnly = false){
   const problem = paymentError();
   if(problem){ alert(problem); return Promise.reject(new Error(problem)); }
   const usedNo = document.getElementById('sno').value;
@@ -3738,7 +3751,7 @@ function generateBill(openFile = true){
 
   // Capture and export as PDF
   const el = document.getElementById('invoiceCapture');
-  el.style.left = '0px';
+  el.style.left = saveOnly ? '-9999px' : '0px';
   el.style.top = '-9999px';
 
   // Advance the sequence only now that this bill is really being issued
@@ -3775,6 +3788,11 @@ function generateBill(openFile = true){
     receiverSignature: window.receiverSignatureDataUrl || null
   });
 
+  if(saveOnly){
+    newBillCreate(true); // saved: the form is emptied for the next bill
+    return Promise.resolve(currentSno);
+  }
+
   return prepareCompanyHeading().then(() => html2canvas(el, {scale: 2, backgroundColor: '#ffffff'})).then(canvas => {
     el.style.left = '-9999px';
     const imgData = canvas.toDataURL('image/jpeg', 0.8);
@@ -3792,6 +3810,12 @@ function generateBill(openFile = true){
     else newBillCreate(true);
     return { pdf, filename };
   });
+}
+
+// Saves the bill to history without a PDF, then gives a blank form.
+function saveBillOnly(){
+  if(![...document.querySelectorAll('#itemsBody .itemName')].some(i => i.value.trim())){ alert('Please add at least one service.'); return; }
+  generateBill(false, true).then(billNo => alert(`Bill ${billNo} saved ✔`)).catch(() => {});
 }
 
 // ---------------- HAMBURGER SIDE MENU ----------------
