@@ -11,10 +11,12 @@ android {
     }
     signingConfigs {
         debug {
-            storeFile file('../../android/keystore/avrok-debug.keystore')
-            storePassword 'avrokdebug'
-            keyAlias 'avrokdebug'
-            keyPassword 'avrokdebug'
+            // GitHub secrets when they are set; the file in the repo until then.
+            def ks = System.getenv('ANDROID_KEYSTORE_FILE')
+            storeFile ks ? file(ks) : file('../../android/keystore/avrok-debug.keystore')
+            storePassword ks ? System.getenv('ANDROID_KEYSTORE_PASSWORD') : 'avrokdebug'
+            keyAlias ks ? System.getenv('ANDROID_KEY_ALIAS') : 'avrokdebug'
+            keyPassword ks ? System.getenv('ANDROID_KEY_PASSWORD') : 'avrokdebug'
         }
     }
     compileOptions {
