@@ -14,5 +14,6 @@ jobs:
       - run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/n.ks" -storetype PKCS12 -storepass testtest -alias avrok -keyalg RSA -keysize 4096 -validity 100 -dname CN=test
           export APK=$(find android-lite/app/build/outputs/apk -name '*.apk' | head -n 1)
-          export OLD_KS=android/keystore/avrok-debug.keystore OLD_PASS=avrokdebug OLD_ALIAS=avrokdebug NEW_KS="$RUNNER_TEMP/n.ks" NEW_PASS=testtest EXPECT_SHA256=
+          export OLD_KS=android/keystore/avrok-debug.keystore OLD_PASS=avrokdebug OLD_ALIAS=avrokdebug NEW_KS="$RUNNER_TEMP/n.ks" NEW_PASS=testtest
+          export EXPECT_SHA256=$(keytool -list -v -keystore "$NEW_KS" -storepass testtest | grep SHA256: | awk '{print $2}' | tr -d : | tr A-F a-f)
           bash android-lite/rotate-sign.sh
