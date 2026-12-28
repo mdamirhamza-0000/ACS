@@ -52,6 +52,24 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      - name: Sign with the new private key
+        env:
+          NEW_BASE64: ${{ secrets.ANDROID_NEW_KEYSTORE_BASE64 }}
+          NEW_PASS: ${{ secrets.ANDROID_NEW_KEYSTORE_PASSWORD }}
+          SECRET_OLD_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_OLD_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$NEW_BASE64" ]; then echo "No new key in secrets yet: keeping the old signature"; exit 0; fi
+          export NEW_KS="$RUNNER_TEMP/new.keystore"
+          echo "$NEW_BASE64" | base64 -d > "$NEW_KS"
+          if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
+            export OLD_KS="$ANDROID_KEYSTORE_FILE" OLD_PASS="$SECRET_OLD_PASS" OLD_ALIAS="$SECRET_OLD_ALIAS"
+          else
+            export OLD_KS="$GITHUB_WORKSPACE/android/keystore/avrok-debug.keystore" OLD_PASS=avrokdebug OLD_ALIAS=avrokdebug
+          fi
+          export APK=$(find android-lite/app/build/outputs/apk -name '*.apk' | head -n 1)
+          bash android-lite/rotate-sign.sh
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

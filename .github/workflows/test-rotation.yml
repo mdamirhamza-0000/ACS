@@ -1,0 +1,18 @@
+name: Test key rotation
+on:
+  push:
+    branches: [test-key-rotation]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: chmod +x gradlew && ./gradlew -p ../android-lite assembleDebug
+        working-directory: android
+      - run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/n.ks" -storetype PKCS12 -storepass testtest -alias avrok -keyalg RSA -keysize 4096 -validity 100 -dname CN=test
+          export APK=$(find android-lite/app/build/outputs/apk -name '*.apk' | head -n 1)
+          export OLD_KS=android/keystore/avrok-debug.keystore OLD_PASS=avrokdebug OLD_ALIAS=avrokdebug NEW_KS="$RUNNER_TEMP/n.ks" NEW_PASS=testtest EXPECT_SHA256=
+          bash android-lite/rotate-sign.sh
