@@ -1070,6 +1070,17 @@ function dedupeBillsByNo(list){
   });
 }
 
+// Deleted bills are remembered, so an older copy cannot bring them back.
+const deletedBillKey = rec => encodeURIComponent(String((rec && rec.billNo) || '')).replace(/\./g, '%2E');
+function rememberDeletedBills(records, forget){
+  try{
+    const key = getBillHistoryStorageKey() + '_deleted';
+    const map = JSON.parse(localStorage.getItem(key) || '{}');
+    records.forEach(r => { if(!r || !r.billNo) return; if(forget) delete map[deletedBillKey(r)]; else map[deletedBillKey(r)] = Date.now(); });
+    localStorage.setItem(key, JSON.stringify(map));
+  }catch(e){}
+}
+
 function getBillHistory(){
   try {
     return dedupeBillsByNo(JSON.parse(localStorage.getItem(getBillHistoryStorageKey()) || '[]'));
@@ -1212,6 +1223,7 @@ function deleteSelectedHistory(){
   let history = getBillHistory() || [];
   const deletedRecords = history.filter((_, idx) => historySelectedSet.has(idx));
   history = history.filter((_, idx) => !historySelectedSet.has(idx));
+  rememberDeletedBills(deletedRecords);
   try { localStorage.setItem(getBillHistoryStorageKey(), JSON.stringify(history)); } catch(e){}
   deletedRecords.forEach(rec => {
     if(window.deleteBillFromFirebase) window.deleteBillFromFirebase(rec).catch(err => console.warn('Firebase delete failed:', err));
@@ -1233,8 +1245,10 @@ function closeBillHistory(){
 
 function clearBillHistory(){
   if(confirm('Are you sure you want to delete the entire bill history? This cannot be undone.')){
+    const all = getBillHistory() || [];
+    rememberDeletedBills(all);
     try { localStorage.removeItem(getBillHistoryStorageKey()); } catch(e){}
-    if(window.clearBillHistoryFromFirebase) window.clearBillHistoryFromFirebase().catch(err => console.warn('Firebase history clear failed:', err));
+    if(window.clearBillHistoryFromFirebase) window.clearBillHistoryFromFirebase(all).catch(err => console.warn('Firebase history clear failed:', err));
     openBillHistory();
   }
 }
@@ -1245,6 +1259,7 @@ function deleteHistoryRecord(idx){
   if(confirm(`Delete Bill No. ${history[idx].billNo} from history?`)){
     const deletedRecord = history[idx];
     history.splice(idx, 1);
+    rememberDeletedBills([deletedRecord]);
     try { localStorage.setItem(getBillHistoryStorageKey(), JSON.stringify(history)); } catch(e){}
     if(window.deleteBillFromFirebase) window.deleteBillFromFirebase(deletedRecord).catch(err => console.warn('Firebase delete failed:', err));
     openBillHistory();
@@ -1287,6 +1302,9 @@ function restoreHistoryFromFile(event){
       const imported = JSON.parse(e.target.result);
       if(!Array.isArray(imported)) throw new Error('Invalid file');
       const existing = getBillHistory() || [];
+      // Loading a backup brings its bills back on purpose.
+      rememberDeletedBills(imported.filter(Boolean), true);
+      if(window.undeleteBillsInFirebase) window.undeleteBillsInFirebase(imported.filter(Boolean)).catch(err => console.warn('Firebase undelete failed:', err));
       // Merge: one entry per bill number, the most recently saved copy wins
       const merged = dedupeBillsByNo([...existing, ...imported.filter(Boolean)]);
       // newest first

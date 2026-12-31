@@ -2,7 +2,7 @@
 // Network-first, so a new deploy always shows up; the cached copy is only a
 // fallback when the phone is offline. Cross-origin requests (Firebase, CDNs)
 // are never touched.
-const CACHE = 'avrok-shell-v19';
+const CACHE = 'avrok-shell-v20';
 const SHELL = [
   '/', '/pdf-viewer.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/css/style.css',
@@ -12,6 +12,7 @@ const SHELL = [
   '/js/role-gate.js',
   '/js/price-list.js',
   '/js/bill.js',
+  '/js/bill-delete-sync.js',
   '/js/quotation.js',
   '/js/splash.js',
   '/js/update.js',
