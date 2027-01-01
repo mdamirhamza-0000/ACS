@@ -56,6 +56,9 @@ async function purgeDeleted(uid){
 wrap('restoreBillHistoryFromFirebase', original => async () => {
   const u = user();
   if(u) await purgeDeleted(u.uid).catch(e => console.warn('Deleted bill sync failed:', e));
+  // The sync below reads only this year's last number; the serial also needs the earlier years.
+  if(u) await get(path(u.uid, 'billSeq')).then(s => Object.entries(s.val() || {}).forEach(([y, n]) => setLastBillSeq(y, Number(n) || 0)))
+    .catch(e => console.warn('Bill number sync failed:', e));
   return original();
 });
 

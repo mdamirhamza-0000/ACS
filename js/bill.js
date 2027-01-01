@@ -1678,7 +1678,7 @@ function buildBillFilename(billNo, dateTimeStr, custName){
   return `${who}_${safeNo}_${stamp}.pdf`;
 }
 
-// Bill number: ACS/BILL/<year>/<0001>, sequence restarts every calendar year.
+// Bill number: ACS/BILL/<year>/<0001>. The serial carries on into the new year; it does not restart.
 // ACS = AVROK COOLING SYSTEM. The last issued number is kept per user and per year,
 // and only advances when a bill is actually saved.
 const BILL_SEQ_KEY = 'avrok_bill_seq';
@@ -1703,15 +1703,16 @@ function maxSeqFromHistory(list, prefix, year){
   return max;
 }
 function getLastBillSeq(year){
-  const mem = billSeqMemory[year] || 0;
-  let stored = 0;
-  try {
-    const n = parseInt(localStorage.getItem(getBillSeqStorageKey(year)) || '0', 10);
-    stored = isNaN(n) ? 0 : n;
-  } catch(e){}
-  let fromHistory = 0;
-  try { fromHistory = maxSeqFromHistory(getBillHistory(), BILL_NO_PREFIX, year); } catch(e){}
-  return Math.max(stored, mem, fromHistory);
+  let history = [];
+  try { history = getBillHistory() || []; } catch(e){}
+  let max = 0;
+  // Highest serial of this year or any earlier one.
+  for(let y = 2025; y <= Number(year); y++){
+    let stored = 0;
+    try { stored = parseInt(localStorage.getItem(getBillSeqStorageKey(String(y))) || '0', 10) || 0; } catch(e){}
+    max = Math.max(max, stored, billSeqMemory[y] || 0, maxSeqFromHistory(history, BILL_NO_PREFIX, y));
+  }
+  return max;
 }
 function setLastBillSeq(year, n){
   billSeqMemory[year] = Math.max(billSeqMemory[year] || 0, n);
