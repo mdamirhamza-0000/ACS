@@ -1840,14 +1840,16 @@ function buildUpiUrl(total, billNo){
 // QR button: ONLY generates and shows the QR full-screen for scanning.
 // It does NOT touch the bill or WhatsApp — that only happens when the
 // shopkeeper manually confirms payment was received (see confirmPaymentAndSend).
-function generateUPIQR(){
-  const total = calcTotal();
-  if(total <= 0){
-    alert('Please add services and set the bill amount first.');
-    return;
+function generateUPIQR(typedAmount){
+  let total = calcTotal();
+  // Nothing billed yet: ask for the amount and make a QR for just that.
+  const quick = total <= 0;
+  if(quick){
+    if(!typedAmount){ askQrAmount(generateUPIQR); return; }
+    total = typedAmount;
   }
   // Part payment already received: the QR asks only for the balance.
-  const paid = getPaidAmount();
+  const paid = quick ? null : getPaidAmount();
   const due = billBalance(total, paid);
   if(due <= 0){
     alert('This bill is fully paid.');
@@ -1911,6 +1913,9 @@ function generateUPIQR(){
   qrDivFull.appendChild(logo);
 
   document.getElementById('upiAmountDisplayFull').textContent = due.toFixed(2);
+  // A quick QR has no bill behind it, so there is nothing to send after payment.
+  const send = document.querySelector('#qrFullscreen [onclick^="confirmPaymentAndSend"]');
+  if(send) send.style.display = quick ? 'none' : '';
   document.getElementById('upiCustNameDisplay').textContent = custName ? `Customer: ${custName}` : '';
   document.getElementById('qrFullscreen').style.display = 'flex';
 

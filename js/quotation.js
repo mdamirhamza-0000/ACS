@@ -857,8 +857,10 @@ function quotShareWhatsApp(){
 
 // ---------------- UPI Payment QR ----------------
 const quotUPI_ID = '9155944307@ybl';
-function quotGenerateUPIQR(){
-  const total = Math.max(0, quotMoney().balance);
+function quotGenerateUPIQR(typedAmount){
+  const money = quotMoney();
+  if(money.net <= 0 && !(typedAmount > 0)){ askQrAmount(quotGenerateUPIQR); return; }
+  const total = money.net <= 0 ? typedAmount : Math.max(0, money.balance);
   const qNo = document.getElementById('qz-qNo').value;
   const upiUrl = `upi://pay?pa=${encodeURIComponent(quotUPI_ID)}&pn=${encodeURIComponent(quotCOMPANY.name)}&am=${total.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Quotation '+qNo)}`;
 
